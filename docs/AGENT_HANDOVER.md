@@ -30,7 +30,7 @@
   - Per-screen **Master Volume (`0%..100%`)** slider and **Mute** toggle in `VideotronControlScreen`, persisted in `LedPanelBlockEntity` and synced via `UpdateVideotronPayload` (NeoForge payload protocol v3).
   - Adaptive frame-rate scaling (`AdaptiveFrameRate`: 30 / 15 / 5 FPS by distance, paused behind camera or beyond 80 blocks) and active Chromium instance budgeting (`BrowserBudget`: default 8 nearest live screens, farthest frozen on last frame and seamlessly resumed when approached).
   - Client config file `config/craftron-client.json` (`CraftronClientConfig`: `audioRadius`, `maxActiveBrowsers`) and session memory release on browser tab disposal.
-  - **QA:** Released in `v0.3.0` — awaiting Naufal's Windows QA ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
+  - **QA:** Signed off by Naufal ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)) on the browser-lifecycle fix build (`004a3e2`), not on `v0.3.0` itself.
 
 ### Next Up
 - **Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control** (`feat/m4-multiplayer-redstone`, branched from `develop`).
@@ -136,7 +136,7 @@ craftron/
 
 ## 4. Roadmap & Specifications for Incoming Agents
 
-### Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting (Released — QA Pending)
+### Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting (Released — QA Signed Off With Post-Release Fix)
 **Target Branch:** `feat/m3-spatial-audio` (merged into `develop` via PR #1, tagged `v0.3.0`)
 
 1. **Distance & Directional Stereo Spatial Audio:**
