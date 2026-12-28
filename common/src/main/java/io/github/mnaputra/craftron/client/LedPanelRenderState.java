@@ -1,5 +1,6 @@
 package io.github.mnaputra.craftron.client;
 
+import io.github.mnaputra.craftron.videotron.LedPixelStyle;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
@@ -13,4 +14,8 @@ public class LedPanelRenderState extends BlockEntityRenderState {
     public int screenWidth = 1;
     public int screenHeight = 1;
     public Identifier textureId;
+    public LedPixelStyle pixelStyle = LedPixelStyle.SUBTLE;
+    public boolean hasHoverCursor;
+    public float hoverU;
+    public float hoverV;
 }
