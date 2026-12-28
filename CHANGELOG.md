@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added
+- Custom **Craftron (`CT`)** ocean-blue & voxel-cinema `512x512` mod icon (`assets/craftron/icon.png` for Fabric & NeoForge) and personalized GitHub `README.md` branding.
+
 ### Planned
 - **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
