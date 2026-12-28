@@ -62,7 +62,7 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | :--- | :---: | :---: | :--- |
 | **M1: Videotron MVP** | `0.1.0` | Done | 6-face multiblock panels, JCEF auto-downloader, URL/resolution/power GUI & sync |
 | **M2: Interaction & Remote** | `0.2.1` | Done | Direct GPU upload with dirty rects, anti-cull bounds, brightness LUT, fine LED grid, raycast click/scroll, Keyboard Mode, Remote item |
-| **M3: Spatial Audio & Budget** | `0.3.0` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget |
+| **M3: Spatial Audio & Budget** | `0.3.1` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget, pause-menu suspend & double-buffered pixels |
 | **M4: Multiplayer & Redstone** | `0.4.0` | Planned | Server domain allow/deny rules, permission checks, Redstone power switch & 1–15 analog preset selector |
 | **M5: Curved & Corner Screens** | `0.5.0` | Planned | Concave/convex panels and 90° wrap-around corners with continuous UV mapping |
 
@@ -93,6 +93,8 @@ Created at `.minecraft/config/craftron-client.json` (restart Minecraft after edi
 | :--- | :---: | :---: | :--- |
 | `audioRadius` | `24` | `4`–`128` | Distance in blocks where Videotron sound drops to zero |
 | `maxActiveBrowsers` | `8` | `1`–`32` | Max number of live Chromium tabs; extra screens pause on their last frame |
+| `maxRenderFps` | `30` | `5`–`30` | Frame rate cap of screens up to 1280x720 |
+| `maxRenderFpsHighRes` | `24` | `5`–`30` | Frame rate cap of screens above 1280x720 |
 
 ---
 

@@ -15,6 +15,30 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ---
 
+## [0.3.1] - 2026-12-28
+
+### Added
+- Custom **Craftron (`CT`)** ocean-blue & voxel-cinema `512x512` mod icon (`assets/craftron/icon.png` for Fabric & NeoForge) and bilingual `README.md` / `README.id.md` documentation.
+- Frame rate caps in `config/craftron-client.json`: `maxRenderFps` (default 30) and `maxRenderFpsHighRes` (default 24, for resolutions above 1280x720).
+
+### Changed
+- **Pausing the game pauses its Videotrons:** while the pause menu (`ESC`, also in multiplayer) or another pausing screen is open, videos and sound stop and nothing is uploaded to the GPU. Playback continues where it left off afterwards; media that was already paused stays paused.
+- Frames are double-buffered, so the game no longer waits for Chromium to finish painting one.
+- Faster color conversion, no extra copy of every frame for brightness changes, and distant small page changes are uploaded separately instead of as one large area.
+- Switching between resolutions reuses frame memory instead of allocating it each time.
+- The standby and download screens are only redrawn when they change.
+
+### Fixed
+- **Severe lag while the pause menu is open** near a playing Videotron.
+- Hovering and scrolling no longer reach a Videotron behind an open screen.
+- **Overlapping sound from invisible pages:** closing a browser never actually closed its Chromium page, so every page replaced by the Chromium budget, an unloaded chunk, a dimension change, or leaving the world kept playing. Closed pages now stop immediately. (The `0.3.0` note about closed tabs being released only covered the Java side.)
+- **Game process not exiting (exit code 2, launcher opening its error console):** Chromium now terminates fully on exit instead of keeping the AWT event thread alive until Minecraft's shutdown watchdog fired.
+- Endless focus recursion (`StackOverflowError`, logged as bare `Exception in thread "AWT-EventQueue-0"`) on every click and key press.
+- Pages that process a video with their own Web Audio graph no longer get an `InvalidStateError` caused by spatial audio.
+- Applying volume or other settings no longer restarts the page the player has browsed to.
+
+---
+
 ## [0.3.0] - 2026-12-28
 
 ### Added (Milestone 3 — Spatial Audio & Performance Budgeting)
@@ -101,7 +125,8 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mnaputra/craftron/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mnaputra/craftron/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/mnaputra/craftron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/mnaputra/craftron/compare/v0.1.0...v0.2.0

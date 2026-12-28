@@ -19,8 +19,8 @@ import io.github.mnaputra.craftron.browser.TestPatternRenderer;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
 import io.github.mnaputra.craftron.platform.CraftronServices;
-import io.github.mnaputra.craftron.videotron.AdaptiveFrameRate;
 import io.github.mnaputra.craftron.videotron.BrowserBudget;
+import io.github.mnaputra.craftron.videotron.DisplayActivity;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.ScreenPlacement;
 import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
@@ -62,12 +62,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class VideotronClientManager {
     private static final VideotronClientManager INSTANCE = new VideotronClientManager();
     private static final long OFF_SCREEN_PAUSE_DELAY_MS = 3_000L;
-    private static final long MIN_UPLOAD_INTERVAL_MS = 28L; // ~35 Hz upload cap for smooth 1080p
 
     private final BrowserEngine engine = new JcefBrowserEngine();
     private final Map<BlockPos, DisplaySession> sessions = new ConcurrentHashMap<>();
     private volatile boolean engineStarted = false;
     private CraftronClientConfig config;
+    private boolean sessionsPaused = false;
 
     private VideotronClientManager() {}
 
@@ -77,6 +77,22 @@ public final class VideotronClientManager {
 
     public BrowserEngine engine() {
         return engine;
+    }
+
+    /**
+     * Whether a pause menu is open. In multiplayer and LAN worlds the game itself keeps running then, but the
+     * blurred menu needs the GPU just as much.
+     */
+    private static boolean isGamePaused() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.isPaused() || mc.gui.isPausing();
+    }
+
+    /**
+     * Whether the game was paused or resumed since the last {@link #tickSessions()}.
+     */
+    public boolean isPauseStateOutdated() {
+        return sessionsPaused != isGamePaused();
     }
 
     public void ensureEngineStarted() {
@@ -113,8 +129,13 @@ public final class VideotronClientManager {
         ensureEngineStarted();
         BlockPos pos = controller.getBlockPos();
         DisplaySession session = sessions.computeIfAbsent(pos.immutable(), DisplaySession::new);
+        boolean gamePaused = isGamePaused();
+        if (gamePaused && session.textureResources != null) {
+            return session.textureId; // Keep the last frame; no page or GPU work behind the pause menu
+        }
         session.syncAndUpload(
                 engine,
+                gamePaused,
                 controller.getUrl(),
                 controller.getResolution(),
                 controller.getBrightness(),
@@ -130,9 +151,12 @@ public final class VideotronClientManager {
      *     <li>Closes sessions ONLY when the controller block was broken or its chunk unloaded.</li>
      *     <li>Grants live Chromium instances to the nearest screens within the configured budget.</li>
      *     <li>Adapts frame rate and spatial audio to the camera position.</li>
+     *     <li>Suspends every page while the game is paused.</li>
      * </ul>
      */
     public void tickSessions() {
+        boolean gamePaused = isGamePaused();
+        sessionsPaused = gamePaused;
         if (sessions.isEmpty()) {
             return;
         }
@@ -152,6 +176,7 @@ public final class VideotronClientManager {
 
             if (level == null || !level.isLoaded(pos)
                     || !(level.getBlockEntity(pos) instanceof LedPanelBlockEntity panel) || !panel.isController()) {
+                CraftronConstants.LOGGER.info("Closing Videotron at {}: removed or unloaded", pos.toShortString());
                 session.close();
                 it.remove();
                 continue;
@@ -175,7 +200,7 @@ public final class VideotronClientManager {
             view.session.setLive(live.contains(view.session.pos));
         }
         for (ScreenView view : views) {
-            view.session.updatePerformanceAndAudio(view, camera, config().audioRadius());
+            view.session.updateActivity(view, camera, config(), gamePaused);
         }
     }
 
@@ -225,8 +250,12 @@ public final class VideotronClientManager {
         private int appliedReloadNonce = -1;
         private long lastUploadedGen = -1L;
         private long lastUploadTimeMs = 0L;
-        private long lastFallbackRedrawMs = 0L;
+        private Standby drawnStandby;
         private long lastInFrontMs = System.currentTimeMillis();
+        private DisplayActivity activity = new DisplayActivity(false, false, BrowserConfig.DEFAULT_FPS);
+
+        /** Everything the standby picture depends on. */
+        private record Standby(BrowserStatus status, int progressPercent, boolean powered) {}
 
         private DisplaySession(BlockPos pos) {
             this.pos = pos;
@@ -242,6 +271,8 @@ public final class VideotronClientManager {
         void setLive(boolean live) {
             this.live = live;
             if (!live && surface != null) {
+                CraftronConstants.LOGGER.info("Freezing Videotron at {}: nearer screens use the Chromium budget",
+                        pos.toShortString());
                 String url = surface.currentUrl();
                 resumeUrl = UrlSanitizer.sanitize(url).equals(url) ? url : null;
                 surface.close();
@@ -249,7 +280,7 @@ public final class VideotronClientManager {
             }
         }
 
-        void updatePerformanceAndAudio(ScreenView view, Camera camera, int audioRadius) {
+        void updateActivity(ScreenView view, Camera camera, CraftronClientConfig config, boolean gamePaused) {
             long now = System.currentTimeMillis();
             Vec3 eye = camera.position();
             Vector3fc forward = camera.forwardVector();
@@ -257,19 +288,29 @@ public final class VideotronClientManager {
             if (!placement.isEntirelyBehind(eye.x, eye.y, eye.z, forward.x(), forward.y(), forward.z())) {
                 lastInFrontMs = now;
             }
+            boolean powered = view.panel.isPowered();
+            activity = DisplayActivity.evaluate(
+                    gamePaused,
+                    powered,
+                    now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS,
+                    view.distance,
+                    view.panel.getResolution(),
+                    config.maxRenderFps(),
+                    config.maxRenderFpsHighRes()
+            );
             if (surface == null || surface.isClosed()) {
                 return;
             }
 
-            boolean powered = view.panel.isPowered();
-            int fps = AdaptiveFrameRate.forDistance(view.distance);
-            surface.setFrameRate(fps);
-            surface.setPaused(!powered
-                    || fps == AdaptiveFrameRate.PAUSED_FPS
-                    || now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS);
+            surface.setFrameRate(activity.fps());
+            surface.setPaused(activity.repaintPaused());
+            surface.setMediaPaused(activity.mediaPaused());
+            if (activity.mediaPaused()) {
+                return;
+            }
 
             float gain = SpatialAudioCalculator.gain(
-                    view.distance, audioRadius, view.panel.getVolumePercent(), view.panel.isMuted() || !powered);
+                    view.distance, config.audioRadius(), view.panel.getVolumePercent(), view.panel.isMuted() || !powered);
             float pan = SpatialAudioCalculator.pan(
                     camera.yRot(),
                     placement.centerX() - eye.x,
@@ -281,6 +322,7 @@ public final class VideotronClientManager {
 
         void syncAndUpload(
                 BrowserEngine engine,
+                boolean gamePaused,
                 String targetUrl,
                 VideotronResolution resolution,
                 VideotronBrightness brightness,
@@ -290,10 +332,11 @@ public final class VideotronClientManager {
             long now = System.currentTimeMillis();
             BrowserStatus status = engine.status();
 
-            if (live && powered && status == BrowserStatus.READY) {
+            if (live && powered && !gamePaused && status == BrowserStatus.READY) {
                 if (surface == null || surface.isClosed()) {
                     try {
                         String startUrl = resumeUrl != null && targetUrl.equals(appliedUrl) ? resumeUrl : targetUrl;
+                        CraftronConstants.LOGGER.info("Opening browser for Videotron at {}", pos.toShortString());
                         surface = engine.createSurface(startUrl, resolution.width(), resolution.height());
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
                         appliedUrl = targetUrl;
@@ -307,7 +350,10 @@ public final class VideotronClientManager {
                     }
                 } else {
                     if (!targetUrl.equals(appliedUrl)) {
-                        surface.loadUrl(targetUrl);
+                        // Applying e.g. a new volume also stores the page the player browsed to; don't restart it
+                        if (!targetUrl.equals(UrlSanitizer.sanitize(surface.currentUrl()))) {
+                            surface.loadUrl(targetUrl);
+                        }
                         appliedUrl = targetUrl;
                     }
                     if (resolution != appliedRes) {
@@ -334,24 +380,28 @@ public final class VideotronClientManager {
                 // Over budget or reopening: keep the last live frame as a standby thumbnail
                 return;
             } else {
-                if (now - lastFallbackRedrawMs > 200L || fallbackBuffer.generation() == 0L) {
+                Standby standby = new Standby(status, Math.round(engine.downloadProgress() * 100f), powered);
+                if (!standby.equals(drawnStandby)) {
                     TestPatternRenderer.renderStatusFrame(
                             fallbackBuffer, 256, 144, status, engine.downloadProgress(), powered
                     );
-                    lastFallbackRedrawMs = now;
+                    drawnStandby = standby;
                 }
                 sourceBuffer = fallbackBuffer;
             }
 
             long gen = sourceBuffer.generation();
-            boolean needsTexture = (textureResources == null) || hasLiveFrame != showingLiveFrame;
-            boolean throttleOk = (now - lastUploadTimeMs >= MIN_UPLOAD_INTERVAL_MS);
-            if (needsTexture || (gen != lastUploadedGen && throttleOk)) {
-                boolean forceFull = needsTexture || (sourceBuffer.width() != texWidth) || (sourceBuffer.height() != texHeight);
-                long uploadedGen = sourceBuffer.uploadRgba(forceFull, this::uploadDirectToGpu);
-                lastUploadedGen = uploadedGen;
-                lastUploadTimeMs = now;
-                showingLiveFrame = hasLiveFrame;
+            boolean sourceChanged = (textureResources == null) || hasLiveFrame != showingLiveFrame;
+            boolean uploadDue = now - lastUploadTimeMs >= activity.uploadIntervalMs();
+            if (sourceChanged || (gen != lastUploadedGen && uploadDue)) {
+                long uploadedGen = sourceBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
+                boolean uploaded = uploadedGen != BrowserFrameBuffer.NOT_UPLOADED
+                        && (sourceChanged || uploadedGen != lastUploadedGen);
+                if (uploaded) {
+                    lastUploadedGen = uploadedGen;
+                    lastUploadTimeMs = now;
+                    showingLiveFrame = hasLiveFrame;
+                }
             }
         }
 
@@ -367,11 +417,7 @@ public final class VideotronClientManager {
             if (width <= 0 || height <= 0 || rectW <= 0 || rectH <= 0) {
                 return;
             }
-            boolean reallocated = ensureGpuTexture(width, height);
-            if (reallocated && (destX != 0 || destY != 0 || rectW != width || rectH != height)) {
-                // Newly allocated texture will receive a full upload on the next call
-                return;
-            }
+            ensureGpuTexture(width, height);
             RenderSystem.getDevice().createCommandEncoder().writeToTexture(
                     textureResources.texture(),
                     rgbaBytes,
@@ -384,9 +430,9 @@ public final class VideotronClientManager {
             );
         }
 
-        private boolean ensureGpuTexture(int width, int height) {
+        private void ensureGpuTexture(int width, int height) {
             if (textureResources != null && texWidth == width && texHeight == height) {
-                return false;
+                return;
             }
             releaseGpuResources();
 
@@ -408,7 +454,6 @@ public final class VideotronClientManager {
 
             TextureManager tm = Minecraft.getInstance().getTextureManager();
             tm.registerProvider(textureId, new ExternalTextureProvider(textureResources));
-            return true;
         }
 
         private void releaseGpuResources() {

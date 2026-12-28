@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.3.0+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.3.1+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.3.0`)
+## 1. Current Project State (As of `v0.3.1`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -21,16 +21,17 @@
 - **Milestone 2 (`v0.2.0` + hotfix `v0.2.1`) — Direct Interaction, Remote & Performance:**
   - Zero-loop GPU texture upload via `CommandEncoder.writeToTexture` with direct RGBA `ByteBuffer` and CEF `dirtyRects` partial updates (~100x faster at `1920x1080`).
   - Full multiblock AABB frustum culling fix (`LedPanelBlockEntity.computeWorldBounds()` + NeoForge `getRenderBoundingBox`) and non-unloading Chromium session lifecycle (pauses gently when looking away instead of closing/reloading).
-  - Unlit emissive screen rendering (`RenderTypes.text`) + 256-entry brightness/contrast LUT (`VideotronBrightness`) + smooth translucent fine-pitch SMD LED dot-matrix overlay (`RenderTypes.entityTranslucent`, 64 micro-LEDs/block, `LedPixelStyle`).
+  - Unlit emissive screen rendering (`RenderTypes.text`) + smooth translucent fine-pitch SMD LED dot-matrix overlay (`RenderTypes.entityTranslucent`, 64 micro-LEDs/block, `LedPixelStyle`).
   - Direct crosshair hover cursor reticle, empty-hand right-click web clicking, Remote/Shift scroll wheel interception (`MixinMouseHandler`), unblurred live Keyboard Focus Mode (`VideotronKeyboardScreen` using SDL3 `onTextInputFocusChange` + `McKeyMapper`), and `craftron:videotron_remote` item (up-close + 24-block ranged reach).
   - Bounded daemon JCEF shutdown (prevents `ClientShutdownWatchdog` exit code 2).
   - **QA:** M1 and M2 checklists signed off by Naufal on the `v0.2.1` build.
-- **Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting:**
-  - Distance-attenuated spatial audio + directional stereo panning via idempotent WebAudio injection (`SpatialAudioScript` + `SpatialAudioCalculator`), covering iframes and safely falling back to `el.volume` for non-CORS cross-origin media.
-  - Per-screen **Master Volume (`0%..100%`)** slider and **Mute** toggle in `VideotronControlScreen`, persisted in `LedPanelBlockEntity` and synced via `UpdateVideotronPayload` (NeoForge payload protocol v3).
-  - Adaptive frame-rate scaling (`AdaptiveFrameRate`: 30 / 15 / 5 FPS by distance, paused behind camera or beyond 80 blocks) and active Chromium instance budgeting (`BrowserBudget`: default 8 nearest live screens, farthest frozen on last frame and seamlessly resumed when approached).
-  - Client config file `config/craftron-client.json` (`CraftronClientConfig`: `audioRadius`, `maxActiveBrowsers`) and session memory release on browser tab disposal.
-  - **QA:** Released in `v0.3.0` — awaiting Naufal's Windows QA ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
+- **Milestone 3 (`v0.3.0`) & Patch (`v0.3.1`) — Spatial Audio, Lifecycle Fixes & Pixel/Pause Performance:**
+  - Distance-attenuated spatial audio + directional stereo panning via idempotent WebAudio injection (`SpatialAudioScript` + `SpatialAudioCalculator`), covering iframes, preserving site-owned Web Audio graphs, and safely falling back to `el.volume` for non-CORS cross-origin media.
+  - Per-screen **Master Volume (`0%..100%`)** slider and **Mute** toggle in `VideotronControlScreen`, persisted in `LedPanelBlockEntity` and synced via `UpdateVideotronPayload` (NeoForge payload protocol v3), without restarting playback on apply.
+  - Real native browser teardown (`CraftronOsrBrowser.closeForGood()` + `CefApp` termination wait for exit code 0) and deduplicated focus forwarding (`setFocus`).
+  - Pause-menu suspension (`DisplayActivity`, `MediaPauseScript`, `isPaused() || gui.isPausing()`) stopping media playback, audio polling, and GPU uploads behind `ESC`/pause screens, plus double-buffered `BrowserFrameBuffer`, vectorizable 32-bit `ColorAdjustment`, multi-rect `DirtyRegion`, and `maxRenderFps`/`maxRenderFpsHighRes` client config caps.
+  - Custom `512x512` `CT` mod icon (`assets/craftron/icon.png`) and bilingual `README.md` / `README.id.md`.
+  - **QA:** Sections 1–6 signed off by Naufal; Section 7 ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)) ready for verification on `v0.3.1`.
 
 ### Next Up
 - **Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control** (`feat/m4-multiplayer-redstone`, branched from `develop`).
@@ -50,14 +51,17 @@ craftron/
 │   └── src/main/java/io/github/mnaputra/craftron/browser/
 │       ├── BrowserConfig.java          # Install/cache paths, target FPS, custom CEF path
 │       ├── BrowserEngine.java          # Engine lifecycle interface
-│       ├── BrowserFrameBuffer.java     # Direct RGBA ByteBuffer + dirty rects + brightness/contrast LUT
+│       ├── BrowserFrameBuffer.java     # Double-buffered RGBA frames; the render thread never waits
 │       ├── BrowserStatus.java          # UNINITIALIZED/DOWNLOADING/INITIALIZING/READY/FAILED/SHUTDOWN
 │       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. frame rate & spatial audio)
+│       ├── ColorAdjustment.java        # BGRA -> RGBA with brightness/contrast (vectorizable int math)
+│       ├── DirtyRegion.java            # Up to 8 separate changed rectangles, full frame above 55%
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
 │           ├── JcefBrowserSurface.java # BrowserSurface implementation
+│           ├── MediaPauseScript.java   # Pauses/resumes page media together with the game
 │           └── SpatialAudioScript.java # Idempotent WebAudio gain/pan script injected into every frame
 ├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
 │   └── src/main/java/io/github/mnaputra/craftron/
@@ -67,7 +71,7 @@ craftron/
 │       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver bridge
 │       ├── client/
 │       │   ├── CraftronClient.java             # Shared client init, tick, world unload, shutdown hooks
-│       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audioRadius, maxActiveBrowsers)
+│       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audio radius, browser budget, FPS caps)
 │       │   ├── CraftronClientHooks.java        # Server-safe hook indirection
 │       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
 │       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
@@ -84,6 +88,7 @@ craftron/
 │       └── videotron/
 │           ├── AdaptiveFrameRate.java          # Distance -> 30/15/5/1 FPS tiers
 │           ├── BrowserBudget.java              # Picks which screens may own a live Chromium instance
+│           ├── DisplayActivity.java            # What a screen may do now: media, repainting, FPS, upload pacing
 │           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
 │           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
 │           ├── ScreenPlacement.java            # Pure-math screen rectangle: center, distance, behind-camera test
@@ -112,7 +117,8 @@ craftron/
    - Override `extractBackground(GuiGraphicsExtractor)` as a no-op if a screen should leave the 3D world crisp and unblurred.
 3. **RenderPearl GPU Texture Uploads:**
    - `DynamicTexture` was replaced by `TextureResources` + `ExternalTextureProvider` + `CommandEncoder.writeToTexture(gpuTex, directRgbaByteBuffer, 0, 0, destX, destY, rectW, rectH)`.
-   - Never copy pixel-by-pixel on the render thread — keep all color conversion & LUT work inside `BrowserFrameBuffer` on CEF's background paint thread.
+   - Never copy pixel-by-pixel on the render thread — keep all color conversion inside `BrowserFrameBuffer` on CEF's background paint thread.
+   - Never block the render thread on `BrowserFrameBuffer`'s lock: `uploadRgba` uses `tryLock` and retries on the next game frame. There is no raw copy of the page, so a brightness change asks Chromium to repaint (`requestRepaint()`).
 4. **RenderTypes & Shading:**
    - `RenderTypes.entitySolid` applies directional diffuse shading (makes Videotrons look dim). Use `RenderTypes.text` for the main unlit emissive screen, and `RenderTypes.entityTranslucent` for soft alpha-blended overlays (LED grid & hover cursor).
 5. **Frustum Culling on NeoForge vs Fabric:**
@@ -127,12 +133,19 @@ craftron/
    - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:`, same-origin, or `crossorigin` media; scale `el.volume` for everything else.
 9. **Native Browser Creation Is Asynchronous:**
    - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
+10. **Closing & Focusing Native Browsers (`CraftronOsrBrowser`):**
+   - `CefBrowser.close(true)` alone is vetoed by JCEF: the page stays alive and audible, `CefApp` never terminates, and the game process hangs on exit. Always use `closeForGood()`, and never close inside `onAfterCreated` (native crash).
+   - Forward `setFocus` only on changes; `CefClient.onGotFocus` calls it back and recurses until `StackOverflowError`.
+   - `getUIComponent()` must not return `null`.
+11. **Detecting the Pause Menu:**
+   - `Minecraft.isPaused()` stays `false` in multiplayer and LAN worlds. Also check `Minecraft.gui.isPausing()` (there is no `Minecraft.screen`; use `gui.screen()`).
+   - `BrowserSurface.setPaused(true)` only slows repainting. Pages stay "visible" and keep decoding video until `setMediaPaused(true)`.
 
 ---
 
 ## 4. Roadmap & Specifications for Incoming Agents
 
-### Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting (Released — QA Pending)
+### Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting (Released — QA Signed Off With Post-Release Fix)
 **Target Branch:** `feat/m3-spatial-audio` (merged into `develop` via PR #1, tagged `v0.3.0`)
 
 1. **Distance & Directional Stereo Spatial Audio:**

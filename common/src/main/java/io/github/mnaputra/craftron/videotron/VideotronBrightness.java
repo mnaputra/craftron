@@ -1,7 +1,7 @@
 package io.github.mnaputra.craftron.videotron;
 
 /**
- * Display brightness and contrast presets applied in browser-core via a zero-cost 256-entry LUT.
+ * Display brightness and contrast presets applied in browser-core while converting each frame.
  */
 public enum VideotronBrightness {
     STANDARD(1.00f, 1.00f, "Brightness: Standard"),

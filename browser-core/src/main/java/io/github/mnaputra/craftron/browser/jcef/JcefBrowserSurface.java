@@ -16,6 +16,7 @@ final class JcefBrowserSurface implements BrowserSurface {
     /** Unchanged audio parameters are re-sent at this interval to reach new documents and media. */
     private static final long AUDIO_REFRESH_NANOS = 500_000_000L;
     private static final float AUDIO_EPSILON = 0.005f;
+    private static final long MEDIA_PAUSE_REFRESH_NANOS = 1_000_000_000L;
 
     private final CraftronOsrBrowser browser;
     private final BrowserFrameBuffer frameBuffer;
@@ -28,6 +29,8 @@ final class JcefBrowserSurface implements BrowserSurface {
     private float sentGain = -1f;
     private float sentPan;
     private long audioSentNanos;
+    private boolean mediaPaused;
+    private long mediaPauseSentNanos;
 
     JcefBrowserSurface(
             CraftronOsrBrowser browser,
@@ -93,6 +96,21 @@ final class JcefBrowserSurface implements BrowserSurface {
     }
 
     @Override
+    public void setMediaPaused(boolean paused) {
+        if (closed.get() || !browser.isNativeReady()) {
+            return;
+        }
+        long now = System.nanoTime();
+        boolean refresh = paused && now - mediaPauseSentNanos >= MEDIA_PAUSE_REFRESH_NANOS;
+        if (mediaPaused == paused && !refresh) {
+            return;
+        }
+        mediaPaused = paused;
+        mediaPauseSentNanos = now;
+        browser.executeJavaScriptInAllFrames(MediaPauseScript.build(paused), "craftron://media-pause");
+    }
+
+    @Override
     public void setFrameRate(int fps) {
         int clamped = Math.max(1, Math.min(maxFps, fps));
         if (closed.get() || this.frameRate == clamped || !browser.isNativeReady()) {
@@ -106,7 +124,9 @@ final class JcefBrowserSurface implements BrowserSurface {
 
     @Override
     public void setColorAdjust(float brightness, float contrast) {
-        frameBuffer.setColorAdjust(brightness, contrast);
+        if (frameBuffer.setColorAdjust(brightness, contrast)) {
+            browser.requestRepaint();
+        }
     }
 
     @Override
@@ -214,7 +234,7 @@ final class JcefBrowserSurface implements BrowserSurface {
         if (closed.compareAndSet(false, true)) {
             onClose.accept(this);
             try {
-                browser.close(true);
+                browser.closeForGood();
             } catch (Throwable ignored) {
                 // Best-effort cleanup during world unload / shutdown
             }

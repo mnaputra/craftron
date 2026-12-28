@@ -16,14 +16,16 @@ class CraftronClientConfigTest {
     @Test
     void createsDefaultsThenReadsThemBack() {
         Path file = dir.resolve("config/craftron-client.json");
-        assertEquals(new CraftronClientConfig(24, 8), CraftronClientConfig.load(file));
-        assertEquals(new CraftronClientConfig(24, 8), CraftronClientConfig.load(file));
+        assertEquals(new CraftronClientConfig(24, 8, 30, 24), CraftronClientConfig.load(file));
+        assertEquals(new CraftronClientConfig(24, 8, 30, 24), CraftronClientConfig.load(file));
     }
 
     @Test
     void readsPartialFileAndClampsOutOfRangeValues() throws IOException {
-        assertEquals(new CraftronClientConfig(48, 8), load("{\"audioRadius\": 48}"));
-        assertEquals(new CraftronClientConfig(128, 1), load("{\"audioRadius\": 9999, \"maxActiveBrowsers\": 0}"));
+        assertEquals(new CraftronClientConfig(48, 8, 30, 24), load("{\"audioRadius\": 48}"));
+        assertEquals(new CraftronClientConfig(128, 1, 30, 24), load("{\"audioRadius\": 9999, \"maxActiveBrowsers\": 0}"));
+        assertEquals(new CraftronClientConfig(24, 8, 5, 30),
+                load("{\"maxRenderFps\": 0, \"maxRenderFpsHighRes\": 144}"));
     }
 
     @Test
