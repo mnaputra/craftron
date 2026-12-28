@@ -6,6 +6,7 @@ import io.github.mnaputra.craftron.videotron.MultiblockSolver;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.SolvedScreen;
+import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.core.BlockPos;
@@ -85,6 +86,8 @@ public final class LedPanelMultiblockManager {
         VideotronBrightness bestBrightness = VideotronBrightness.VIVID;
         LedPixelStyle bestPixelStyle = LedPixelStyle.SUBTLE;
         boolean bestPowered = true;
+        int bestVolumePercent = SpatialAudioCalculator.MAX_VOLUME_PERCENT;
+        boolean bestMuted = false;
         int bestPrevArea = -1;
 
         for (IntPos ip : found) {
@@ -100,6 +103,8 @@ public final class LedPanelMultiblockManager {
                     bestBrightness = panel.getBrightness();
                     bestPixelStyle = panel.getPixelStyle();
                     bestPowered = panel.isPowered();
+                    bestVolumePercent = panel.getVolumePercent();
+                    bestMuted = panel.isMuted();
                 }
             }
         }
@@ -121,7 +126,9 @@ public final class LedPanelMultiblockManager {
                             bestRes,
                             bestBrightness,
                             bestPixelStyle,
-                            bestPowered
+                            bestPowered,
+                            bestVolumePercent,
+                            bestMuted
                     );
                 }
             }
