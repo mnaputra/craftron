@@ -158,17 +158,31 @@ craftron/
 3. **Unit Tests Required:**
    - Pure-math `SpatialAudioCalculator` + JUnit 5 tests verifying distance falloff, mute outside range, and left/center/right stereo pan sign across player yaw angles.
 
-### Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control (Next Up)
+### Milestone 4 (`v0.4.0`) — 2-Way Shared Multiplayer Browser, Permissions & Redstone Control (Next Up)
 **Target Branch:** `feat/m4-multiplayer-redstone` (branched from `develop`)
 
-1. **Redstone Integration (`LedPanelBlock` + `LedPanelBlockEntity`):**
+1. **True 2-Way Shared Multiplayer Browser ("1 Browser Viewed & Controlled Together"):**
+   - Dedicated Minecraft servers have no GPU/desktop window and Netty cannot stream 250 MB/s raw 1080p bitmaps. Instead, **the server acts as the authoritative shared-session coordinator** so Player 1 and Player 2 always see and control the **same** browser state in both directions:
+   - **A. Bidirectional URL & Navigation Sync:**
+     - Whenever *any* player triggers a navigation change inside Chromium (clicking a YouTube video/link in-world, SPA route change, Back/Forward/Reload, or submitting a search), attach `CefDisplayHandlerAdapter.onAddressChange` (plus `BrowserSurface` navigation listener) so the acting client notifies the server (`SyncVideotronStatePayload` C2S).
+     - Server validates permissions/domain rules, updates `LedPanelBlockEntity.url` and increments a monotonic `stateRevision`, and broadcasts to **all tracking clients (`S2C`)** so Player 2 navigates to the exact same YouTube video immediately — not only when using the Remote GUI.
+     - If a client navigates to a disallowed domain, the server rejects it and pushes the authoritative URL back.
+   - **B. Bidirectional Input, Scroll & Typing Relay (`VideotronInputPayload`):**
+     - Clicking at `(u, v)`, scrolling (`deltaY`), or typing (`VideotronKeyboardScreen`) sends a compact `VideotronInputPayload` (C2S) -> server verifies reach & permissions -> relays (`S2C`) to **other** nearby clients watching that screen (excluding `actorUuid` so the sender never double-executes), while `stateRevision` / suppression timers prevent echo loops.
+   - **C. Media Timestamp, Play/Pause & Scroll Sync (`MediaSyncScript` + Late-Joiner Catch-Up):**
+     - Use JCEF `CefMessageRouter` (or lightweight JS bridge) to report `<video>`/`<audio>` `paused`, `currentTime`, and `window.scrollX/scrollY` on play/pause/seek/scroll + ~1–2s heartbeat from the active/nearest interacting client (`actor`) -> server stores canonical `(mediaPlaying, mediaTimeSec, mediaUpdatedEpochMs, scrollX, scrollY, stateRevision)` and syncs to all other watching clients (`S2C`).
+     - Receiving clients adjust scroll (`scrollTo`), play/pause, and only seek if drift `|localTime - expectedServerTime| > 1.2s` (accounting for elapsed time since `mediaUpdatedEpochMs`) so playback stays smooth without stutter.
+     - **Late-joiner / chunk-reload catch-up:** When Player 2 walks into range or joins mid-video, `LedPanelBlockEntity` immediately opens the exact URL and seeks to the live extrapolated timestamp.
+2. **Redstone Integration (`LedPanelBlock` + `LedPanelBlockEntity`):**
    - Add `RedstoneMode` enum (`IGNORE`, `POWER_SWITCH`, `PRESET_SELECTOR`).
-   - `POWER_SWITCH`: high Redstone signal turns Videotron ON; low turns it OFF.
-   - `PRESET_SELECTOR`: analog Redstone signal strength `1..15` loads saved URL preset `#1..#15` (`0` = powered off or home URL).
-   - Add preset list editor UI tab/dialog inside `VideotronControlScreen` and sync via server packet.
-2. **Server Security & Permissions Config (`config/craftron-server.json`):**
-   - Configurable `maxScreenWidth`, `maxScreenHeight`, `requireOpToEditUrl`, `domainAllowlist`, `domainBlocklist`.
-   - Enforce all domain/permission checks server-side inside `UpdateVideotronPayload.handleOnServer`.
+   - `POWER_SWITCH`: high Redstone signal across any panel in the multiblock turns Videotron ON; low turns it OFF.
+   - `PRESET_SELECTOR`: analog Redstone signal strength `1..15` loads saved URL preset `#1..#15` (`0` = powered off or home URL), debounced so steady signals never spam reloads.
+   - Add preset list editor UI + `RedstoneMode` selector inside `VideotronControlScreen` and sync via server packet.
+3. **Server Security & Permissions Config (`config/craftron-server.json`):**
+   - Configurable `maxScreenWidth`, `maxScreenHeight`, `requireOpToEditUrl`, `allowGuestInteraction` (whether non-OP players may click/scroll/type in-world), `domainAllowlist`, `domainBlocklist`.
+   - Enforce all domain, permission, and multiblock dimension checks server-side (`UpdateVideotronPayload`, `SyncVideotronStatePayload`, `VideotronInputPayload`, `LedPanelMultiblockManager`) with clear feedback messages on rejection.
+4. **Unit Tests Required:**
+   - Pure-Java JUnit 5 coverage for `SyncConflictResolver` / monotonic `stateRevision` & drift calculation (`expectedTime`), `CraftronServerConfig` domain matching, and `RedstoneMode` signal `0..15` mapping.
 
 ### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons
 **Target Branch:** `feat/m5-curved-corner` (branched from `develop`)
