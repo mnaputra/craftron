@@ -3,22 +3,26 @@ package io.github.mnaputra.craftron.network;
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
- * Client-to-server payload updating a Videotron controller's URL, resolution, power state, or reload trigger.
+ * Client-to-server payload updating a Videotron controller's URL, resolution, brightness,
+ * LED pixel grid style, power state, or reload trigger.
  */
 public record UpdateVideotronPayload(
         BlockPos controllerPos,
         String url,
         int resolutionOrdinal,
+        int brightnessOrdinal,
+        int pixelStyleOrdinal,
         boolean powered,
         boolean triggerReload
 ) implements CustomPacketPayload {
@@ -27,13 +31,25 @@ public record UpdateVideotronPayload(
             new Type<>(CraftronConstants.id("update_videotron"));
 
     public static final StreamCodec<FriendlyByteBuf, UpdateVideotronPayload> STREAM_CODEC =
-            StreamCodec.composite(
-                    BlockPos.STREAM_CODEC, UpdateVideotronPayload::controllerPos,
-                    ByteBufCodecs.stringUtf8(UrlSanitizer.MAX_URL_LENGTH), UpdateVideotronPayload::url,
-                    ByteBufCodecs.VAR_INT, UpdateVideotronPayload::resolutionOrdinal,
-                    ByteBufCodecs.BOOL, UpdateVideotronPayload::powered,
-                    ByteBufCodecs.BOOL, UpdateVideotronPayload::triggerReload,
-                    UpdateVideotronPayload::new
+            StreamCodec.of(
+                    (buf, payload) -> {
+                        buf.writeBlockPos(payload.controllerPos());
+                        buf.writeUtf(payload.url(), UrlSanitizer.MAX_URL_LENGTH);
+                        buf.writeVarInt(payload.resolutionOrdinal());
+                        buf.writeVarInt(payload.brightnessOrdinal());
+                        buf.writeVarInt(payload.pixelStyleOrdinal());
+                        buf.writeBoolean(payload.powered());
+                        buf.writeBoolean(payload.triggerReload());
+                    },
+                    buf -> new UpdateVideotronPayload(
+                            buf.readBlockPos(),
+                            buf.readUtf(UrlSanitizer.MAX_URL_LENGTH),
+                            buf.readVarInt(),
+                            buf.readVarInt(),
+                            buf.readVarInt(),
+                            buf.readBoolean(),
+                            buf.readBoolean()
+                    )
             );
 
     private static final double MAX_INTERACT_DISTANCE_SQ = 32.0 * 32.0;
@@ -61,6 +77,8 @@ public record UpdateVideotronPayload(
                 controller.applyConfiguration(
                         UrlSanitizer.sanitize(payload.url()),
                         VideotronResolution.byOrdinal(payload.resolutionOrdinal()),
+                        VideotronBrightness.byOrdinal(payload.brightnessOrdinal()),
+                        LedPixelStyle.byOrdinal(payload.pixelStyleOrdinal()),
                         payload.powered(),
                         payload.triggerReload()
                 );

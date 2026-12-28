@@ -40,8 +40,8 @@ craftron/
 
 | Milestone | SemVer | Status | Highlights |
 | :--- | :---: | :---: | :--- |
-| **M1 — Foundation & Live Videotron MVP** | `0.1.0` | **Released (QA Ready)** | 6-direction LED Panel (walls, floors, ceilings), automatic rectangular multiblock merging/splitting, JCEF auto-downloader, live Chromium rendering, URL/Resolution/Power GUI & client-server sync |
-| **M2 — Direct Interaction & Remote** | `0.2.0` | Planned | Crosshair raycast clicks/drag/scroll, in-world keyboard focus mode, Videotron Remote Controller item |
+| **M1 — Foundation & Live Videotron MVP** | `0.1.0` | **Completed** | 6-direction LED Panel (walls, floors, ceilings), automatic rectangular multiblock merging/splitting, JCEF auto-downloader, live Chromium rendering, URL/Resolution/Power GUI & sync |
+| **M2 — Direct Interaction, Remote & Performance** | `0.2.0` | **Released (QA Ready)** | Zero-loop direct GPU upload & dirty rects (smooth 1080p), full multiblock AABB anti-cull, unlit emissive brightness/contrast & LED dot-matrix pixel effect, crosshair hover/click/scroll, live Keyboard Mode & **Videotron Remote** item |
 | **M3 — Spatial Audio & Performance** | `0.3.0` | Planned | Distance falloff + directional stereo panning, frustum/distance FPS throttling, memory budgets |
 | **M4 — Multiplayer & Redstone Control** | `0.4.0` | Planned | Server domain allow/deny lists, permissions, Redstone power switch & 1–15 analog preset selector |
 | **M5 — Curved & Corner Videotrons** | `0.5.0` | Planned | Concave/convex curved LED panels and 90° wrap-around corner Videotrons with seamless UV mapping |

@@ -2,6 +2,7 @@ package io.github.mnaputra.craftron.registry;
 
 import io.github.mnaputra.craftron.block.LedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
+import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 
@@ -14,6 +15,7 @@ import java.util.function.Supplier;
 public final class CraftronRegistry {
     private static Supplier<LedPanelBlock> ledPanelBlock;
     private static Supplier<BlockItem> ledPanelItem;
+    private static Supplier<VideotronRemoteItem> videotronRemoteItem;
     private static Supplier<BlockEntityType<LedPanelBlockEntity>> ledPanelBlockEntityType;
 
     private CraftronRegistry() {}
@@ -21,10 +23,12 @@ public final class CraftronRegistry {
     public static void bind(
             Supplier<LedPanelBlock> blockSupplier,
             Supplier<BlockItem> itemSupplier,
+            Supplier<VideotronRemoteItem> remoteSupplier,
             Supplier<BlockEntityType<LedPanelBlockEntity>> beTypeSupplier
     ) {
         ledPanelBlock = Objects.requireNonNull(blockSupplier, "blockSupplier");
         ledPanelItem = Objects.requireNonNull(itemSupplier, "itemSupplier");
+        videotronRemoteItem = Objects.requireNonNull(remoteSupplier, "remoteSupplier");
         ledPanelBlockEntityType = Objects.requireNonNull(beTypeSupplier, "beTypeSupplier");
     }
 
@@ -34,6 +38,10 @@ public final class CraftronRegistry {
 
     public static BlockItem ledPanelItem() {
         return Objects.requireNonNull(ledPanelItem, "CraftronRegistry not initialized").get();
+    }
+
+    public static VideotronRemoteItem videotronRemoteItem() {
+        return Objects.requireNonNull(videotronRemoteItem, "CraftronRegistry not initialized").get();
     }
 
     public static BlockEntityType<LedPanelBlockEntity> ledPanelBlockEntityType() {

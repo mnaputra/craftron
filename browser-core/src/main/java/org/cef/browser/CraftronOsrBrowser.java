@@ -140,14 +140,14 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
         sendKeyEvent(ev);
     }
 
-    public void dispatchKey(int keyCode, boolean down) {
-        if (getNativeRef("CefBrowser") == 0L) {
+    public void dispatchKey(int awtKeyCode, int awtModifiers, boolean down) {
+        if (getNativeRef("CefBrowser") == 0L || awtKeyCode == KeyEvent.VK_UNDEFINED) {
             return;
         }
         int id = down ? KeyEvent.KEY_PRESSED : KeyEvent.KEY_RELEASED;
         KeyEvent ev = new KeyEvent(
                 DUMMY_EVENT_SOURCE, id, System.currentTimeMillis(),
-                0, keyCode, KeyEvent.CHAR_UNDEFINED
+                awtModifiers, awtKeyCode, KeyEvent.CHAR_UNDEFINED
         );
         sendKeyEvent(ev);
     }
@@ -171,12 +171,12 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
 
     @Override
     public void onPopupShow(CefBrowser browser, boolean show) {
-        // Popups (dropdowns/tooltips) are ignored in M1; planned for M2 overlay composition
+        // Popups (dropdowns/tooltips) are ignored
     }
 
     @Override
     public void onPopupSize(CefBrowser browser, Rectangle size) {
-        // No-op in M1
+        // No-op
     }
 
     @Override
@@ -189,7 +189,7 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
             int height
     ) {
         if (!popup && buffer != null && width > 0 && height > 0) {
-            frameBuffer.updateFromBgra(buffer, width, height);
+            frameBuffer.updateFromBgra(buffer, width, height, dirtyRects);
         }
         if (!paintListeners.isEmpty()) {
             CefPaintEvent event = new CefPaintEvent(browser, popup, dirtyRects, buffer, width, height);

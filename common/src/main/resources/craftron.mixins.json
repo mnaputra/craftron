@@ -4,7 +4,9 @@
   "package": "io.github.mnaputra.craftron.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [],
-  "client": [],
+  "client": [
+    "MixinMouseHandler"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

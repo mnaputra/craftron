@@ -1,6 +1,5 @@
 package io.github.mnaputra.craftron.client;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -18,14 +17,18 @@ import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.TestPatternRenderer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
 import io.github.mnaputra.craftron.platform.CraftronServices;
+import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.Map;
@@ -33,11 +36,20 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Client-side coordinator bridging the pure-Java {@link BrowserEngine} with Minecraft 26.4.1's
- * GPU texture pipeline ({@link TextureResources} + {@link ExternalTextureProvider}).
+ * RenderPearl GPU texture pipeline.
+ * <p>
+ * Key v0.2.0 optimizations &amp; fixes:
+ * <ul>
+ *     <li>Uploads direct RGBA {@link ByteBuffer}s straight via {@code CommandEncoder.writeToTexture}
+ *     with dirty-rect partial updates — zero per-pixel loops on the render thread even at 1080p.</li>
+ *     <li>Keeps Chromium tabs alive while their chunk &amp; controller remain loaded in the world,
+ *     gently throttling FPS when looking away instead of closing &amp; reloading them.</li>
+ * </ul>
  */
 public final class VideotronClientManager {
     private static final VideotronClientManager INSTANCE = new VideotronClientManager();
-    private static final long STALE_DISPLAY_TIMEOUT_MS = 10_000L;
+    private static final long OFF_SCREEN_PAUSE_DELAY_MS = 3_000L;
+    private static final long MIN_UPLOAD_INTERVAL_MS = 28L; // ~35 Hz upload cap for smooth 1080p
 
     private final BrowserEngine engine = new JcefBrowserEngine();
     private final Map<BlockPos, DisplaySession> sessions = new ConcurrentHashMap<>();
@@ -72,10 +84,17 @@ public final class VideotronClientManager {
         }
     }
 
-    /**
-     * Prepares and returns the registered Minecraft texture {@link Identifier} for the given
-     * Videotron controller, uploading any fresh browser frame to the GPU on the render thread.
-     */
+    public BrowserSurface getSurface(BlockPos controllerPos) {
+        if (controllerPos == null) {
+            return null;
+        }
+        DisplaySession session = sessions.get(controllerPos);
+        if (session == null || session.surface == null || session.surface.isClosed()) {
+            return null;
+        }
+        return session.surface;
+    }
+
     public Identifier prepareDisplayTexture(LedPanelBlockEntity controller) {
         ensureEngineStarted();
         BlockPos pos = controller.getBlockPos();
@@ -84,20 +103,42 @@ public final class VideotronClientManager {
                 engine,
                 controller.getUrl(),
                 controller.getResolution(),
+                controller.getBrightness(),
                 controller.isPowered(),
                 controller.getReloadNonce()
         );
         return session.textureId;
     }
 
+    /**
+     * Checks loaded world state every 2 seconds:
+     * - Removes sessions ONLY when the controller block was broken or its chunk unloaded.
+     * - Gently pauses rendering when off-screen without destroying the Chromium session.
+     */
     public void tickCleanup() {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
         long now = System.currentTimeMillis();
+
         Iterator<Map.Entry<BlockPos, DisplaySession>> it = sessions.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<BlockPos, DisplaySession> entry = it.next();
-            if (now - entry.getValue().lastAccessMs > STALE_DISPLAY_TIMEOUT_MS) {
-                entry.getValue().close();
+            BlockPos pos = entry.getKey();
+            DisplaySession session = entry.getValue();
+
+            boolean stillValid = false;
+            if (level != null && level.isLoaded(pos)) {
+                BlockEntity be = level.getBlockEntity(pos);
+                if (be instanceof LedPanelBlockEntity panel && panel.isController()) {
+                    stillValid = true;
+                }
+            }
+
+            if (!stillValid) {
+                session.close();
                 it.remove();
+            } else if (now - session.lastRenderedMs > OFF_SCREEN_PAUSE_DELAY_MS) {
+                session.pauseIfRunning();
             }
         }
     }
@@ -121,17 +162,18 @@ public final class VideotronClientManager {
 
         private BrowserSurface surface;
         private TextureResources textureResources;
-        private NativeImage stagingImage;
         private int texWidth = 0;
         private int texHeight = 0;
 
         private String appliedUrl = "";
         private VideotronResolution appliedRes = VideotronResolution.HD_1280x720;
+        private VideotronBrightness appliedBrightness = VideotronBrightness.VIVID;
         private boolean appliedPowered = true;
         private int appliedReloadNonce = -1;
         private long lastUploadedGen = -1L;
+        private long lastUploadTimeMs = 0L;
         private long lastFallbackRedrawMs = 0L;
-        private long lastAccessMs = System.currentTimeMillis();
+        private volatile long lastRenderedMs = System.currentTimeMillis();
 
         private DisplaySession(BlockPos pos) {
             this.pos = pos;
@@ -140,22 +182,33 @@ public final class VideotronClientManager {
             );
         }
 
+        void pauseIfRunning() {
+            if (surface != null && !surface.isClosed() && appliedPowered) {
+                surface.setPaused(true);
+                appliedPowered = false;
+            }
+        }
+
         void syncAndUpload(
                 BrowserEngine engine,
                 String targetUrl,
                 VideotronResolution resolution,
+                VideotronBrightness brightness,
                 boolean powered,
                 int reloadNonce
         ) {
-            this.lastAccessMs = System.currentTimeMillis();
+            long now = System.currentTimeMillis();
+            this.lastRenderedMs = now;
             BrowserStatus status = engine.status();
 
             if (powered && status == BrowserStatus.READY) {
                 if (surface == null || surface.isClosed()) {
                     try {
                         surface = engine.createSurface(targetUrl, resolution.width(), resolution.height());
+                        surface.setColorAdjust(brightness.brightness(), brightness.contrast());
                         appliedUrl = targetUrl;
                         appliedRes = resolution;
+                        appliedBrightness = brightness;
                         appliedReloadNonce = reloadNonce;
                         appliedPowered = true;
                         lastUploadedGen = -1L;
@@ -175,6 +228,10 @@ public final class VideotronClientManager {
                         surface.resize(resolution.width(), resolution.height());
                         appliedRes = resolution;
                     }
+                    if (brightness != appliedBrightness) {
+                        surface.setColorAdjust(brightness.brightness(), brightness.contrast());
+                        appliedBrightness = brightness;
+                    }
                     if (reloadNonce != appliedReloadNonce) {
                         surface.reload();
                         appliedReloadNonce = reloadNonce;
@@ -185,12 +242,10 @@ public final class VideotronClientManager {
                 appliedPowered = false;
             }
 
-            // Pick active frame source: live Chromium frame when ready & powered, else crisp status/standby pattern
             BrowserFrameBuffer sourceBuffer;
             if (powered && surface != null && !surface.isClosed() && surface.frameBuffer().generation() > 0L) {
                 sourceBuffer = surface.frameBuffer();
             } else {
-                long now = System.currentTimeMillis();
                 if (now - lastFallbackRedrawMs > 200L || fallbackBuffer.generation() == 0L) {
                     TestPatternRenderer.renderStatusFrame(
                             fallbackBuffer, 256, 144, status, engine.downloadProgress(), powered
@@ -201,32 +256,48 @@ public final class VideotronClientManager {
             }
 
             long gen = sourceBuffer.generation();
-            if (gen != lastUploadedGen || textureResources == null) {
-                long uploadedGen = sourceBuffer.readSnapshot(this::uploadToGpu);
+            boolean needsTexture = (textureResources == null);
+            boolean throttleOk = (now - lastUploadTimeMs >= MIN_UPLOAD_INTERVAL_MS);
+            if (needsTexture || (gen != lastUploadedGen && throttleOk)) {
+                boolean forceFull = needsTexture || (sourceBuffer.width() != texWidth) || (sourceBuffer.height() != texHeight);
+                long uploadedGen = sourceBuffer.uploadRgba(forceFull, this::uploadDirectToGpu);
                 lastUploadedGen = uploadedGen;
+                lastUploadTimeMs = now;
             }
         }
 
-        private void uploadToGpu(int width, int height, int[] argbPixels) {
-            if (width <= 0 || height <= 0 || argbPixels.length < width * height) {
+        private void uploadDirectToGpu(
+                int width,
+                int height,
+                int destX,
+                int destY,
+                int rectW,
+                int rectH,
+                ByteBuffer rgbaBytes
+        ) {
+            if (width <= 0 || height <= 0 || rectW <= 0 || rectH <= 0) {
                 return;
             }
-            ensureGpuTexture(width, height);
-            for (int y = 0; y < height; y++) {
-                int row = y * width;
-                for (int x = 0; x < width; x++) {
-                    stagingImage.setPixel(x, y, argbPixels[row + x]);
-                }
+            boolean reallocated = ensureGpuTexture(width, height);
+            if (reallocated && (destX != 0 || destY != 0 || rectW != width || rectH != height)) {
+                // Newly allocated texture will receive a full upload on the next call
+                return;
             }
-            stagingImage.writeToGpuTexture(
-                    RenderSystem.getDevice().createCommandEncoder(),
-                    textureResources.texture()
+            RenderSystem.getDevice().createCommandEncoder().writeToTexture(
+                    textureResources.texture(),
+                    rgbaBytes,
+                    0,
+                    0,
+                    destX,
+                    destY,
+                    rectW,
+                    rectH
             );
         }
 
-        private void ensureGpuTexture(int width, int height) {
-            if (textureResources != null && stagingImage != null && texWidth == width && texHeight == height) {
-                return;
+        private boolean ensureGpuTexture(int width, int height) {
+            if (textureResources != null && texWidth == width && texHeight == height) {
+                return false;
             }
             releaseGpuResources();
 
@@ -243,19 +314,15 @@ public final class VideotronClientManager {
             GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
             GpuTextureView texView = device.createTextureView(gpuTex);
             this.textureResources = new TextureResources(gpuTex, texView, sampler);
-            this.stagingImage = new NativeImage(width, height, false);
             this.texWidth = width;
             this.texHeight = height;
 
             TextureManager tm = Minecraft.getInstance().getTextureManager();
             tm.registerProvider(textureId, new ExternalTextureProvider(textureResources));
+            return true;
         }
 
         private void releaseGpuResources() {
-            if (stagingImage != null) {
-                stagingImage.close();
-                stagingImage = null;
-            }
             if (textureResources != null) {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc != null && mc.getTextureManager() != null) {
