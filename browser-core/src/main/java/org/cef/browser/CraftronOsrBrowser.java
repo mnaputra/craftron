@@ -1,0 +1,251 @@
+package org.cef.browser;
+
+import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
+import org.cef.CefBrowserSettings;
+import org.cef.CefClient;
+import org.cef.callback.CefDragData;
+import org.cef.handler.CefRenderHandler;
+import org.cef.handler.CefScreenInfo;
+
+import java.awt.Component;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
+import java.awt.image.BufferedImage;
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+/**
+ * Pure off-screen Chromium browser subclassing {@link CefBrowser_N} directly without JOGL or Swing.
+ * Receives BGRA pixel buffers on CEF's paint thread and writes them straight into a
+ * {@link BrowserFrameBuffer} for upload onto a Minecraft Videotron texture.
+ */
+public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderHandler {
+    private static final Component DUMMY_EVENT_SOURCE = new Component() {};
+
+    private final BrowserFrameBuffer frameBuffer;
+    private final List<Consumer<CefPaintEvent>> paintListeners = new CopyOnWriteArrayList<>();
+
+    private volatile int viewWidth;
+    private volatile int viewHeight;
+    private volatile boolean created;
+
+    public CraftronOsrBrowser(
+            CefClient client,
+            String url,
+            CefRequestContext requestContext,
+            CefBrowserSettings settings,
+            int initialWidth,
+            int initialHeight,
+            BrowserFrameBuffer frameBuffer
+    ) {
+        super(client, url, requestContext, null, null, settings);
+        this.viewWidth = Math.max(64, initialWidth);
+        this.viewHeight = Math.max(64, initialHeight);
+        this.frameBuffer = frameBuffer;
+    }
+
+    @Override
+    public synchronized void createImmediately() {
+        if (!created && getNativeRef("CefBrowser") == 0L) {
+            created = true;
+            createBrowser(getClient(), 0L, getUrl(), true, false, null, getRequestContext());
+        }
+    }
+
+    @Override
+    public Component getUIComponent() {
+        return null;
+    }
+
+    @Override
+    public CefRenderHandler getRenderHandler() {
+        return this;
+    }
+
+    @Override
+    protected CefBrowser_N createDevToolsBrowser(
+            CefClient client,
+            String url,
+            CefRequestContext context,
+            CefBrowser_N parent,
+            Point inspectAt
+    ) {
+        return new CraftronOsrBrowser(client, url, context, new CefBrowserSettings(), viewWidth, viewHeight, frameBuffer);
+    }
+
+    public void resizeViewport(int width, int height) {
+        int clampedW = Math.max(64, Math.min(3840, width));
+        int clampedH = Math.max(64, Math.min(2160, height));
+        if (this.viewWidth != clampedW || this.viewHeight != clampedH) {
+            this.viewWidth = clampedW;
+            this.viewHeight = clampedH;
+            if (getNativeRef("CefBrowser") != 0L) {
+                wasResized(clampedW, clampedH);
+            }
+        }
+    }
+
+    public void dispatchMouseMove(int x, int y) {
+        if (getNativeRef("CefBrowser") == 0L) {
+            return;
+        }
+        MouseEvent ev = new MouseEvent(
+                DUMMY_EVENT_SOURCE, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(),
+                0, x, y, 0, false, MouseEvent.NOBUTTON
+        );
+        sendMouseEvent(ev);
+    }
+
+    public void dispatchMouseButton(int x, int y, int awtButton, boolean down, int clickCount) {
+        if (getNativeRef("CefBrowser") == 0L) {
+            return;
+        }
+        int id = down ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED;
+        MouseEvent ev = new MouseEvent(
+                DUMMY_EVENT_SOURCE, id, System.currentTimeMillis(),
+                0, x, y, Math.max(1, clickCount), false, awtButton
+        );
+        sendMouseEvent(ev);
+    }
+
+    public void dispatchMouseWheel(int x, int y, double deltaY) {
+        if (getNativeRef("CefBrowser") == 0L) {
+            return;
+        }
+        int wheelRotation = (int) Math.round(-deltaY * 3.0);
+        if (wheelRotation == 0) {
+            wheelRotation = deltaY > 0 ? -1 : 1;
+        }
+        MouseWheelEvent ev = new MouseWheelEvent(
+                DUMMY_EVENT_SOURCE, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(),
+                0, x, y, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, wheelRotation
+        );
+        sendMouseWheelEvent(ev);
+    }
+
+    public void dispatchCharTyped(char ch) {
+        if (getNativeRef("CefBrowser") == 0L) {
+            return;
+        }
+        KeyEvent ev = new KeyEvent(
+                DUMMY_EVENT_SOURCE, KeyEvent.KEY_TYPED, System.currentTimeMillis(),
+                0, KeyEvent.VK_UNDEFINED, ch
+        );
+        sendKeyEvent(ev);
+    }
+
+    public void dispatchKey(int keyCode, boolean down) {
+        if (getNativeRef("CefBrowser") == 0L) {
+            return;
+        }
+        int id = down ? KeyEvent.KEY_PRESSED : KeyEvent.KEY_RELEASED;
+        KeyEvent ev = new KeyEvent(
+                DUMMY_EVENT_SOURCE, id, System.currentTimeMillis(),
+                0, keyCode, KeyEvent.CHAR_UNDEFINED
+        );
+        sendKeyEvent(ev);
+    }
+
+    @Override
+    public Rectangle getViewRect(CefBrowser browser) {
+        return new Rectangle(0, 0, viewWidth, viewHeight);
+    }
+
+    @Override
+    public boolean getScreenInfo(CefBrowser browser, CefScreenInfo screenInfo) {
+        Rectangle rect = new Rectangle(0, 0, viewWidth, viewHeight);
+        screenInfo.Set(1.0, 32, 8, false, rect, rect);
+        return true;
+    }
+
+    @Override
+    public Point getScreenPoint(CefBrowser browser, Point viewPoint) {
+        return new Point(viewPoint.x, viewPoint.y);
+    }
+
+    @Override
+    public void onPopupShow(CefBrowser browser, boolean show) {
+        // Popups (dropdowns/tooltips) are ignored in M1; planned for M2 overlay composition
+    }
+
+    @Override
+    public void onPopupSize(CefBrowser browser, Rectangle size) {
+        // No-op in M1
+    }
+
+    @Override
+    public void onPaint(
+            CefBrowser browser,
+            boolean popup,
+            Rectangle[] dirtyRects,
+            ByteBuffer buffer,
+            int width,
+            int height
+    ) {
+        if (!popup && buffer != null && width > 0 && height > 0) {
+            frameBuffer.updateFromBgra(buffer, width, height);
+        }
+        if (!paintListeners.isEmpty()) {
+            CefPaintEvent event = new CefPaintEvent(browser, popup, dirtyRects, buffer, width, height);
+            for (Consumer<CefPaintEvent> listener : paintListeners) {
+                listener.accept(event);
+            }
+        }
+    }
+
+    @Override
+    public void addOnPaintListener(Consumer<CefPaintEvent> listener) {
+        if (listener != null) {
+            paintListeners.add(listener);
+        }
+    }
+
+    @Override
+    public void setOnPaintListener(Consumer<CefPaintEvent> listener) {
+        paintListeners.clear();
+        if (listener != null) {
+            paintListeners.add(listener);
+        }
+    }
+
+    @Override
+    public void removeOnPaintListener(Consumer<CefPaintEvent> listener) {
+        paintListeners.remove(listener);
+    }
+
+    @Override
+    public boolean onCursorChange(CefBrowser browser, int cursorType) {
+        return true;
+    }
+
+    @Override
+    public boolean startDragging(CefBrowser browser, CefDragData dragData, int mask, int x, int y) {
+        return false;
+    }
+
+    @Override
+    public void updateDragCursor(CefBrowser browser, int operation) {
+        // No-op
+    }
+
+    @Override
+    public CompletableFuture<BufferedImage> createScreenshot(boolean nativeResolution) {
+        CompletableFuture<BufferedImage> future = new CompletableFuture<>();
+        frameBuffer.readSnapshot((w, h, pixels) -> {
+            BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            img.setRGB(0, 0, w, h, pixels, 0, w);
+            future.complete(img);
+        });
+        return future;
+    }
+
+    public boolean isBrowserClosed() {
+        return isClosed();
+    }
+}

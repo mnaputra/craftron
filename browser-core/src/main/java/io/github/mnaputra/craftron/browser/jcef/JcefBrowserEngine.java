@@ -1,0 +1,215 @@
+package io.github.mnaputra.craftron.browser.jcef;
+
+import io.github.mnaputra.craftron.browser.BrowserConfig;
+import io.github.mnaputra.craftron.browser.BrowserEngine;
+import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
+import io.github.mnaputra.craftron.browser.BrowserStatus;
+import io.github.mnaputra.craftron.browser.BrowserSurface;
+import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import me.friwi.jcefmaven.CefAppBuilder;
+import me.friwi.jcefmaven.EnumProgress;
+import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
+import org.cef.CefApp;
+import org.cef.CefBrowserSettings;
+import org.cef.CefClient;
+import org.cef.CefSettings;
+import org.cef.browser.CraftronOsrBrowser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Production {@link BrowserEngine} powered by JCEF ({@code me.friwi:jcefmaven}).
+ * Downloads platform-matched Chromium/CEF natives asynchronously into {@code .minecraft/craftron/jcef-bundle/}
+ * on first launch, then manages off-screen {@link BrowserSurface} instances safely.
+ */
+public final class JcefBrowserEngine implements BrowserEngine {
+    private static final Logger LOGGER = LoggerFactory.getLogger("Craftron/JCEF");
+
+    private final AtomicBoolean startTriggered = new AtomicBoolean(false);
+    private final Set<JcefBrowserSurface> activeSurfaces = ConcurrentHashMap.newKeySet();
+    private final ExecutorService initExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Craftron-JCEF-Init");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private volatile BrowserStatus status = BrowserStatus.UNINITIALIZED;
+    private volatile float downloadProgress = 0.0f;
+    private volatile String statusMessage = "Idle";
+    private volatile BrowserConfig activeConfig;
+    private volatile CefApp cefApp;
+    private volatile CefClient cefClient;
+
+    public JcefBrowserEngine() {
+        Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown, "Craftron-JCEF-Shutdown"));
+    }
+
+    @Override
+    public void startAsync(BrowserConfig config, ProgressListener listener) {
+        if (!startTriggered.compareAndSet(false, true)) {
+            return;
+        }
+        this.activeConfig = config;
+        updateState(BrowserStatus.DOWNLOADING, 0.0f, "Checking Chromium runtime...", listener);
+
+        initExecutor.submit(() -> {
+            try {
+                Path installDir = config.customCefBundlePath().orElse(config.installDirectory());
+                Files.createDirectories(installDir);
+                Files.createDirectories(config.cacheDirectory());
+
+                CefAppBuilder builder = new CefAppBuilder();
+                builder.setInstallDir(installDir.toFile());
+                if (config.customCefBundlePath().isPresent()) {
+                    builder.setSkipInstallation(true);
+                    LOGGER.info("Using custom CEF bundle directory: {}", installDir);
+                }
+
+                builder.setProgressHandler((state, percent) -> {
+                    float normalized = percent < 0 ? Math.max(0.05f, downloadProgress) : Math.max(0f, Math.min(1f, percent / 100.0f));
+                    BrowserStatus mapped = (state == EnumProgress.INITIALIZING || state == EnumProgress.INITIALIZED)
+                            ? BrowserStatus.INITIALIZING
+                            : BrowserStatus.DOWNLOADING;
+                    String msg = switch (state) {
+                        case LOCATING -> "Locating Chromium package...";
+                        case DOWNLOADING -> String.format("Downloading Chromium (%.0f%%)", normalized * 100f);
+                        case EXTRACTING -> String.format("Extracting Chromium (%.0f%%)", normalized * 100f);
+                        case INSTALL -> "Installing Chromium natives...";
+                        case INITIALIZING -> "Starting Chromium engine...";
+                        case INITIALIZED -> "Chromium ready";
+                    };
+                    updateState(mapped, normalized, msg, listener);
+                });
+
+                CefSettings settings = builder.getCefSettings();
+                settings.windowless_rendering_enabled = true;
+                settings.root_cache_path = config.cacheDirectory().toAbsolutePath().toString();
+                settings.cache_path = config.cacheDirectory().resolve("profile").toAbsolutePath().toString();
+                settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_WARNING;
+                if (!config.userAgent().isBlank()) {
+                    settings.user_agent = config.userAgent();
+                }
+
+                // Stable OSR switches across Windows 10/11, Linux, and macOS
+                builder.addJcefArgs(
+                        "--autoplay-policy=no-user-gesture-required",
+                        "--disable-gpu-shader-disk-cache",
+                        "--disable-background-timer-throttling",
+                        "--disable-renderer-backgrounding",
+                        "--disable-backgrounding-occluded-windows"
+                );
+
+                builder.setAppHandler(new MavenCefAppHandlerAdapter() {
+                    @Override
+                    public void stateHasChanged(CefApp.CefAppState state) {
+                        LOGGER.debug("CEF App state changed -> {}", state);
+                        if (state == CefApp.CefAppState.TERMINATED) {
+                            status = BrowserStatus.SHUTDOWN;
+                        }
+                    }
+                });
+
+                CefApp app = builder.build();
+                CefClient client = app.createClient();
+
+                this.cefApp = app;
+                this.cefClient = client;
+                updateState(BrowserStatus.READY, 1.0f, "Chromium ready", listener);
+                LOGGER.info("Craftron Chromium engine initialized successfully.");
+            } catch (Throwable t) {
+                LOGGER.error("Failed to initialize Craftron Chromium engine", t);
+                updateState(BrowserStatus.FAILED, 0.0f, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName(), listener);
+            }
+        });
+    }
+
+    private void updateState(BrowserStatus newStatus, float progress, String message, ProgressListener listener) {
+        this.status = newStatus;
+        this.downloadProgress = progress;
+        this.statusMessage = message;
+        if (listener != null) {
+            try {
+                listener.onProgress(newStatus, progress, message);
+            } catch (Throwable ignored) {
+                // Listener exceptions must never abort browser bootstrap
+            }
+        }
+    }
+
+    @Override
+    public BrowserStatus status() {
+        return status;
+    }
+
+    @Override
+    public float downloadProgress() {
+        return downloadProgress;
+    }
+
+    @Override
+    public String statusMessage() {
+        return statusMessage;
+    }
+
+    @Override
+    public BrowserSurface createSurface(String initialUrl, int width, int height) {
+        if (status != BrowserStatus.READY || cefClient == null) {
+            throw new IllegalStateException("Chromium engine is not ready (status=" + status + ")");
+        }
+        String safeUrl = UrlSanitizer.sanitize(initialUrl);
+        int clampedW = Math.max(64, Math.min(3840, width));
+        int clampedH = Math.max(64, Math.min(2160, height));
+        int fps = activeConfig != null ? activeConfig.targetFps() : BrowserConfig.DEFAULT_FPS;
+
+        BrowserFrameBuffer frameBuffer = new BrowserFrameBuffer(clampedW, clampedH);
+        CefBrowserSettings browserSettings = new CefBrowserSettings();
+        browserSettings.windowless_frame_rate = fps;
+
+        CraftronOsrBrowser osrBrowser = new CraftronOsrBrowser(
+                cefClient, safeUrl, null, browserSettings, clampedW, clampedH, frameBuffer
+        );
+        osrBrowser.createImmediately();
+
+        JcefBrowserSurface surface = new JcefBrowserSurface(osrBrowser, frameBuffer, safeUrl, fps);
+        activeSurfaces.add(surface);
+        return surface;
+    }
+
+    @Override
+    public synchronized void shutdown() {
+        if (status == BrowserStatus.SHUTDOWN) {
+            return;
+        }
+        status = BrowserStatus.SHUTDOWN;
+        statusMessage = "Shutdown";
+
+        for (JcefBrowserSurface surface : activeSurfaces) {
+            surface.close();
+        }
+        activeSurfaces.clear();
+
+        if (cefClient != null) {
+            try {
+                cefClient.dispose();
+            } catch (Throwable ignored) {
+            }
+            cefClient = null;
+        }
+        if (cefApp != null) {
+            try {
+                cefApp.dispose();
+            } catch (Throwable ignored) {
+            }
+            cefApp = null;
+        }
+        initExecutor.shutdownNow();
+    }
+}
