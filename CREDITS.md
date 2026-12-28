@@ -7,7 +7,8 @@ Craftron is built through collaboration and stands on the shoulders of remarkabl
 | Role | Contributor | Responsibilities |
 | :--- | :--- | :--- |
 | **Product Owner, Concept & QA Lead** | **Naufal ([`mnaputra`](https://github.com/mnaputra))** | Mod concept, product direction, feature specification, Windows QA testing, release sign-off |
-| **Lead Developer & Architect** | **Antigravity (Google DeepMind)** | Multi-loader architecture, Chromium/JCEF engine integration, Minecraft 26.4.1 implementation, CI/CD & testing |
+| **Lead Developer & Architect** | **Antigravity (Google DeepMind)** | Multi-loader architecture, Chromium/JCEF engine integration, Minecraft 26.4.1 implementation, code review, CI/CD & releases |
+| **Contributing Developer (AI Collaborator)** | **Claude (Anthropic)** | Multi-agent collaboration via GitHub PRs — Milestone 3 spatial audio, per-screen volume/mute, adaptive FPS & Chromium budgeting |
 
 ## Upstream Projects & Open-Source Dependencies
 
