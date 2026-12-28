@@ -93,6 +93,8 @@ Created at `.minecraft/config/craftron-client.json` (restart Minecraft after edi
 | :--- | :---: | :---: | :--- |
 | `audioRadius` | `24` | `4`–`128` | Distance in blocks where Videotron sound drops to zero |
 | `maxActiveBrowsers` | `8` | `1`–`32` | Max number of live Chromium tabs; extra screens pause on their last frame |
+| `maxRenderFps` | `30` | `5`–`30` | Frame rate cap of screens up to 1280x720 |
+| `maxRenderFpsHighRes` | `24` | `5`–`30` | Frame rate cap of screens above 1280x720 |
 
 ---
 

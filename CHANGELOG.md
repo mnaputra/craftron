@@ -16,7 +16,19 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 - **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 
+### Added
+- Frame rate caps in `config/craftron-client.json`: `maxRenderFps` (default 30) and `maxRenderFpsHighRes` (default 24, for resolutions above 1280x720).
+
+### Changed
+- **Pausing the game pauses its Videotrons:** while the pause menu (`ESC`, also in multiplayer) or another pausing screen is open, videos and sound stop and nothing is uploaded to the GPU. Playback continues where it left off afterwards; media that was already paused stays paused.
+- Frames are double-buffered, so the game no longer waits for Chromium to finish painting one.
+- Faster color conversion, no extra copy of every frame for brightness changes, and distant small page changes are uploaded separately instead of as one large area.
+- Switching between resolutions reuses frame memory instead of allocating it each time.
+- The standby and download screens are only redrawn when they change.
+
 ### Fixed
+- **Severe lag while the pause menu is open** near a playing Videotron.
+- Hovering and scrolling no longer reach a Videotron behind an open screen.
 - **Overlapping sound from invisible pages:** closing a browser never actually closed its Chromium page, so every page replaced by the Chromium budget, an unloaded chunk, a dimension change, or leaving the world kept playing. Closed pages now stop immediately. (The `0.3.0` note about closed tabs being released only covered the Java side.)
 - **Game process not exiting (exit code 2, launcher opening its error console):** Chromium now terminates fully on exit instead of keeping the AWT event thread alive until Minecraft's shutdown watchdog fired.
 - Endless focus recursion (`StackOverflowError`, logged as bare `Exception in thread "AWT-EventQueue-0"`) on every click and key press.

@@ -93,6 +93,8 @@ File dibuat otomatis di `.minecraft/config/craftron-client.json` (restart game s
 | :--- | :---: | :---: | :--- |
 | `audioRadius` | `24` | `4`–`128` | Jarak maksimal (dalam blok) sebelum suara Videotron senyap total |
 | `maxActiveBrowsers` | `8` | `1`–`32` | Jumlah maksimal layar dengan Chromium aktif; selebihnya membeku di frame terakhir |
+| `maxRenderFps` | `30` | `5`–`30` | Batas FPS layar hingga 1280x720 |
+| `maxRenderFpsHighRes` | `24` | `5`–`30` | Batas FPS layar di atas 1280x720 |
 
 ---
 

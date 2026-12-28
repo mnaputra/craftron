@@ -47,7 +47,7 @@ public final class VideotronInteractionManager {
      */
     public void tickHover() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null || mc.gui == null) {
+        if (mc.level == null || mc.player == null || mc.gui == null || mc.gui.screen() != null) {
             currentHover = null;
             return;
         }

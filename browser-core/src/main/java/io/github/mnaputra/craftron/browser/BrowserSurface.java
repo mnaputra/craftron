@@ -16,10 +16,17 @@ public interface BrowserSurface extends AutoCloseable {
     void resize(int width, int height);
 
     /**
-     * Hides the page and drops repainting to 1 FPS. Ignored until the native browser exists, so callers
-     * should re-apply it periodically; the same goes for {@link #setFrameRate(int)}.
+     * Drops repainting to 1 FPS; media keeps playing, see {@link #setMediaPaused(boolean)}. Ignored until the
+     * native browser exists, so callers should re-apply it periodically; the same goes for
+     * {@link #setMediaPaused(boolean)} and {@link #setFrameRate(int)}.
      */
     void setPaused(boolean paused);
+
+    /**
+     * Pauses all playing media on the page, or resumes the media paused this way. While paused, call it
+     * periodically so documents that finish loading in the meantime are paused too.
+     */
+    void setMediaPaused(boolean paused);
 
     /**
      * Sets the off-screen repaint rate while not paused, capped by the engine's configured target FPS.

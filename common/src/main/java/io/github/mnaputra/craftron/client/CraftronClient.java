@@ -40,9 +40,10 @@ public final class CraftronClient {
 
     public static void onClientTick() {
         VideotronInteractionManager.getInstance().tickHover();
-        if (++sessionTickCounter >= SESSION_UPDATE_TICKS) {
+        VideotronClientManager manager = VideotronClientManager.getInstance();
+        if (++sessionTickCounter >= SESSION_UPDATE_TICKS || manager.isPauseStateOutdated()) {
             sessionTickCounter = 0;
-            VideotronClientManager.getInstance().tickSessions();
+            manager.tickSessions();
         }
     }
 

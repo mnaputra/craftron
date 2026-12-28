@@ -130,6 +130,15 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
     }
 
     /**
+     * Asks Chromium to paint the whole page again even though nothing on it changed.
+     */
+    public void requestRepaint() {
+        if (isNativeReady()) {
+            invalidate();
+        }
+    }
+
+    /**
      * Runs a script in the main frame and every iframe (embedded players live in cross-origin iframes).
      */
     public void executeJavaScriptInAllFrames(String code, String sourceUrl) {

@@ -44,3 +44,15 @@ Gunakan headphone/speaker stereo. Untuk uji audio, putar video YouTube di Videot
 - [x] Ubah volume lewat **Apply & Sync** saat video berjalan → video tidak mengulang dari awal
 - [x] Hancurkan layar, keluar-masuk world, dan pindah dimensi saat video berjalan → suara lama langsung berhenti
 - [x] Klik dan ketik di layar → tidak ada `Exception in thread "AWT-EventQueue-0"` di log
+
+## 7. Performa Menu Pause & Resolusi (setelah `v0.3.0`, **belum diuji**)
+- [ ] Putar video YouTube di dekat layar, tekan `ESC` → menu langsung terbuka tanpa lag; video dan suaranya berhenti
+- [ ] Kembali ke game → video lanjut sendiri dari posisi terakhir dan suara tetap mengikuti jarak
+- [ ] Jeda video lewat player YouTube, buka lalu tutup `ESC` → video tetap terjeda
+- [ ] Ulangi uji `ESC` di server multiplayer atau dunia LAN → hasilnya sama
+- [ ] Buka chat, inventory, dan Remote GUI saat video berjalan → video **tidak** berhenti
+- [ ] Scroll di dalam inventory/chat saat crosshair mengarah ke layar → halaman web tidak ikut bergulir
+- [ ] Layar `1920x1080` memutar video → FPS game lebih stabil daripada `v0.3.0`; tidak ada bagian gambar yang rusak atau tertinggal
+- [ ] Ganti resolusi bolak-balik beberapa kali → gambar kembali normal tanpa patah-patah berkepanjangan
+- [ ] Ganti Brightness lewat **Apply & Sync** di halaman statis → seluruh layar langsung berubah
+- [ ] Ubah `maxRenderFpsHighRes` menjadi `10` di `craftron-client.json`, lalu restart → video `1920x1080` terlihat lebih patah-patah
