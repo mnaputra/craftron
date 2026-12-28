@@ -31,7 +31,7 @@
   - Real native browser teardown (`CraftronOsrBrowser.closeForGood()` + `CefApp` termination wait for exit code 0) and deduplicated focus forwarding (`setFocus`).
   - Pause-menu suspension (`DisplayActivity`, `MediaPauseScript`, `isPaused() || gui.isPausing()`) stopping media playback, audio polling, and GPU uploads behind `ESC`/pause screens, plus double-buffered `BrowserFrameBuffer`, vectorizable 32-bit `ColorAdjustment`, multi-rect `DirtyRegion`, and `maxRenderFps`/`maxRenderFpsHighRes` client config caps.
   - Custom `512x512` `CT` mod icon (`assets/craftron/icon.png`) and bilingual `README.md` / `README.id.md`.
-  - **QA:** Sections 1–6 signed off by Naufal; Section 7 ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)) ready for verification on `v0.3.1`.
+  - **QA:** Full M3 checklist (Sections 1–7) signed off by Naufal on `v0.3.1` ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
 
 ### Next Up
 - **Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control** (`feat/m4-multiplayer-redstone`, branched from `develop`).
