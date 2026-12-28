@@ -14,8 +14,16 @@ import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
 import org.cef.CefSettings;
 import org.cef.browser.CefBrowser;
+import org.cef.browser.CefFrame;
+import org.cef.browser.CefMessageRouter;
+import org.cef.browser.CefMessageRouter.CefMessageRouterConfig;
 import org.cef.browser.CraftronOsrBrowser;
+import org.cef.callback.CefQueryCallback;
+import org.cef.handler.CefDisplayHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
+import org.cef.handler.CefMessageRouterHandlerAdapter;
+import org.cef.handler.CefRequestHandlerAdapter;
+import org.cef.network.CefRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,6 +62,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
     private volatile BrowserConfig activeConfig;
     private volatile CefApp cefApp;
     private volatile CefClient cefClient;
+    private volatile NavigationFilter navigationFilter = (url, mainFrame) -> true;
     private final CountDownLatch terminated = new CountDownLatch(1);
 
     public JcefBrowserEngine() {
@@ -129,6 +138,12 @@ public final class JcefBrowserEngine implements BrowserEngine {
                 CefApp app = builder.build();
                 CefClient client = app.createClient();
                 client.addLifeSpanHandler(new LifeSpanHandler());
+                client.addDisplayHandler(new AddressHandler());
+                client.addRequestHandler(new NavigationHandler());
+                client.addMessageRouter(CefMessageRouter.create(
+                        new CefMessageRouterConfig(PageSyncScript.QUERY_FUNCTION, PageSyncScript.QUERY_CANCEL_FUNCTION),
+                        new PageMessageHandler()
+                ));
 
                 this.cefApp = app;
                 this.cefClient = client;
@@ -186,12 +201,54 @@ public final class JcefBrowserEngine implements BrowserEngine {
         CraftronOsrBrowser osrBrowser = new CraftronOsrBrowser(
                 cefClient, safeUrl, null, browserSettings, clampedW, clampedH, frameBuffer
         );
-        osrBrowser.createImmediately();
-
         JcefBrowserSurface surface = new JcefBrowserSurface(
                 osrBrowser, frameBuffer, safeUrl, fps, activeSurfaces::remove);
         activeSurfaces.add(surface);
+        osrBrowser.setPageListener(surface);
+        osrBrowser.createImmediately();
         return surface;
+    }
+
+    @Override
+    public void setNavigationFilter(NavigationFilter filter) {
+        this.navigationFilter = filter;
+    }
+
+    private static final class AddressHandler extends CefDisplayHandlerAdapter {
+        @Override
+        public void onAddressChange(CefBrowser browser, CefFrame frame, String url) {
+            if (frame.isMain() && browser instanceof CraftronOsrBrowser osrBrowser && osrBrowser.pageListener() != null) {
+                osrBrowser.pageListener().onAddressChange(url);
+            }
+        }
+    }
+
+    private static final class PageMessageHandler extends CefMessageRouterHandlerAdapter {
+        @Override
+        public boolean onQuery(
+                CefBrowser browser, CefFrame frame, long queryId, String request, boolean persistent, CefQueryCallback callback
+        ) {
+            if (browser instanceof CraftronOsrBrowser osrBrowser && osrBrowser.pageListener() != null) {
+                osrBrowser.pageListener().onPageMessage(frame.getIdentifier(), frame.isMain(), request);
+            }
+            callback.success("");
+            return true;
+        }
+    }
+
+    private final class NavigationHandler extends CefRequestHandlerAdapter {
+        @Override
+        public boolean onBeforeBrowse(
+                CefBrowser browser, CefFrame frame, CefRequest request, boolean userGesture, boolean isRedirect
+        ) {
+            NavigationFilter filter = navigationFilter;
+            try {
+                return !filter.allows(request.getURL(), frame.isMain());
+            } catch (RuntimeException e) {
+                LOGGER.error("Navigation filter failed, blocking the page", e);
+                return true;
+            }
+        }
     }
 
     private static final class LifeSpanHandler extends CefLifeSpanHandlerAdapter {
