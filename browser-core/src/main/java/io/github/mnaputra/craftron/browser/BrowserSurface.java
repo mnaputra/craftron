@@ -35,7 +35,7 @@ public interface BrowserSurface extends AutoCloseable {
 
     void sendCharTyped(char character);
 
-    void sendKeyEvent(int glfwKeyCode, int glfwModifiers, boolean down);
+    void sendKeyEvent(int awtKeyCode, int awtModifiers, boolean down);
 
     boolean canGoBack();
 

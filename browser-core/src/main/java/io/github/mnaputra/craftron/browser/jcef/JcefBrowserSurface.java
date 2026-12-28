@@ -133,12 +133,10 @@ final class JcefBrowserSurface implements BrowserSurface {
     }
 
     @Override
-    public void sendKeyEvent(int glfwKeyCode, int glfwModifiers, boolean down) {
+    public void sendKeyEvent(int awtKeyCode, int awtModifiers, boolean down) {
         if (!closed.get()) {
             browser.setFocus(true);
-            int awtKey = io.github.mnaputra.craftron.browser.GlfwToAwtKeyMapper.toAwtKeyCode(glfwKeyCode);
-            int awtMods = io.github.mnaputra.craftron.browser.GlfwToAwtKeyMapper.toAwtModifiers(glfwModifiers);
-            browser.dispatchKey(awtKey, awtMods, down);
+            browser.dispatchKey(awtKeyCode, awtModifiers, down);
         }
     }
 

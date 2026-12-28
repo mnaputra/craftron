@@ -196,19 +196,34 @@ public final class JcefBrowserEngine implements BrowserEngine {
         }
         activeSurfaces.clear();
 
-        if (cefClient != null) {
+        CefClient clientToDispose = this.cefClient;
+        CefApp appToDispose = this.cefApp;
+        this.cefClient = null;
+        this.cefApp = null;
+
+        // Dispose CEF on a bounded daemon thread so Minecraft's ClientShutdownWatchdog never times out
+        if (clientToDispose != null || appToDispose != null) {
+            Thread disposeThread = new Thread(() -> {
+                if (clientToDispose != null) {
+                    try {
+                        clientToDispose.dispose();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (appToDispose != null) {
+                    try {
+                        appToDispose.dispose();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, "Craftron-JCEF-Dispose");
+            disposeThread.setDaemon(true);
+            disposeThread.start();
             try {
-                cefClient.dispose();
-            } catch (Throwable ignored) {
+                disposeThread.join(2_000L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
             }
-            cefClient = null;
-        }
-        if (cefApp != null) {
-            try {
-                cefApp.dispose();
-            } catch (Throwable ignored) {
-            }
-            cefApp = null;
         }
         initExecutor.shutdownNow();
     }
