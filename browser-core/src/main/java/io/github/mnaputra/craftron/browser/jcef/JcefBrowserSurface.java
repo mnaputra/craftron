@@ -6,25 +6,42 @@ import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import org.cef.browser.CraftronOsrBrowser;
 
 import java.awt.event.MouseEvent;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * {@link BrowserSurface} backed by a live {@link CraftronOsrBrowser} instance.
  */
 final class JcefBrowserSurface implements BrowserSurface {
+    /** Unchanged audio parameters are re-sent at this interval to reach new documents and media. */
+    private static final long AUDIO_REFRESH_NANOS = 500_000_000L;
+    private static final float AUDIO_EPSILON = 0.005f;
+
     private final CraftronOsrBrowser browser;
     private final BrowserFrameBuffer frameBuffer;
-    private final int activeFps;
+    private final int maxFps;
+    private final Consumer<JcefBrowserSurface> onClose;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile String lastRequestedUrl;
     private volatile boolean paused;
+    private volatile int frameRate;
+    private float sentGain = -1f;
+    private float sentPan;
+    private long audioSentNanos;
 
-    JcefBrowserSurface(CraftronOsrBrowser browser, BrowserFrameBuffer frameBuffer, String initialUrl, int activeFps) {
+    JcefBrowserSurface(
+            CraftronOsrBrowser browser,
+            BrowserFrameBuffer frameBuffer,
+            String initialUrl,
+            int maxFps,
+            Consumer<JcefBrowserSurface> onClose
+    ) {
         this.browser = browser;
         this.frameBuffer = frameBuffer;
         this.lastRequestedUrl = initialUrl;
-        this.activeFps = activeFps;
+        this.maxFps = maxFps;
+        this.onClose = onClose;
+        this.frameRate = maxFps;
     }
 
     @Override
@@ -67,12 +84,24 @@ final class JcefBrowserSurface implements BrowserSurface {
 
     @Override
     public void setPaused(boolean paused) {
-        if (closed.get() || this.paused == paused) {
+        if (closed.get() || this.paused == paused || !browser.isNativeReady()) {
             return;
         }
         this.paused = paused;
         browser.setWindowVisibility(!paused);
-        browser.setWindowlessFrameRate(paused ? 1 : activeFps);
+        browser.setWindowlessFrameRate(paused ? 1 : frameRate);
+    }
+
+    @Override
+    public void setFrameRate(int fps) {
+        int clamped = Math.max(1, Math.min(maxFps, fps));
+        if (closed.get() || this.frameRate == clamped || !browser.isNativeReady()) {
+            return;
+        }
+        this.frameRate = clamped;
+        if (!paused) {
+            browser.setWindowlessFrameRate(clamped);
+        }
     }
 
     @Override
@@ -82,17 +111,23 @@ final class JcefBrowserSurface implements BrowserSurface {
 
     @Override
     public void setAudioSpatial(float gain, float pan) {
-        if (closed.get()) {
+        if (closed.get() || !browser.isNativeReady()) {
             return;
         }
-        float clampedGain = Math.max(0f, Math.min(1f, gain));
-        float clampedPan = Math.max(-1f, Math.min(1f, pan));
-        String js = String.format(
-                Locale.ROOT,
-                "(function(g,p){try{document.querySelectorAll('video,audio').forEach(function(el){el.volume=g;});}catch(e){}})(%.3f,%.3f);",
-                clampedGain, clampedPan
-        );
-        browser.executeJavaScript(js, "craftron://spatial-audio", 0);
+        float clampedGain = Float.isNaN(gain) ? 0f : Math.max(0f, Math.min(1f, gain));
+        float clampedPan = Float.isNaN(pan) ? 0f : Math.max(-1f, Math.min(1f, pan));
+        long now = System.nanoTime();
+        boolean silenceChanged = (clampedGain == 0f) != (sentGain == 0f);
+        boolean changed = silenceChanged
+                || Math.abs(clampedGain - sentGain) > AUDIO_EPSILON
+                || Math.abs(clampedPan - sentPan) > AUDIO_EPSILON;
+        if (!changed && now - audioSentNanos < AUDIO_REFRESH_NANOS) {
+            return;
+        }
+        sentGain = clampedGain;
+        sentPan = clampedPan;
+        audioSentNanos = now;
+        browser.executeJavaScriptInAllFrames(SpatialAudioScript.build(clampedGain, clampedPan), "craftron://spatial-audio");
     }
 
     @Override
@@ -177,6 +212,7 @@ final class JcefBrowserSurface implements BrowserSurface {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
+            onClose.accept(this);
             try {
                 browser.close(true);
             } catch (Throwable ignored) {

@@ -15,12 +15,22 @@ public interface BrowserSurface extends AutoCloseable {
 
     void resize(int width, int height);
 
+    /**
+     * Hides the page and drops repainting to 1 FPS. Ignored until the native browser exists, so callers
+     * should re-apply it periodically; the same goes for {@link #setFrameRate(int)}.
+     */
     void setPaused(boolean paused);
+
+    /**
+     * Sets the off-screen repaint rate while not paused, capped by the engine's configured target FPS.
+     */
+    void setFrameRate(int fps);
 
     void setColorAdjust(float brightness, float contrast);
 
     /**
-     * Future-ready spatial audio hook (Milestone 3): gain in [0..1], stereo pan in [-1..1].
+     * Applies spatial audio to all media on the page: gain in [0..1], stereo pan in [-1..1].
+     * Safe to call repeatedly; call it periodically so newly loaded pages and media pick it up.
      */
     void setAudioSpatial(float gain, float pan);
 
