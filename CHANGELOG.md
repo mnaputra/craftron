@@ -13,6 +13,13 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 - **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 
+### Fixed
+- **Overlapping sound from invisible pages:** closing a browser never actually closed its Chromium page, so every page replaced by the Chromium budget, an unloaded chunk, a dimension change, or leaving the world kept playing. Closed pages now stop immediately. (The `0.3.0` note about closed tabs being released only covered the Java side.)
+- **Game process not exiting (exit code 2, launcher opening its error console):** Chromium now terminates fully on exit instead of keeping the AWT event thread alive until Minecraft's shutdown watchdog fired.
+- Endless focus recursion (`StackOverflowError`, logged as bare `Exception in thread "AWT-EventQueue-0"`) on every click and key press.
+- Pages that process a video with their own Web Audio graph no longer get an `InvalidStateError` caused by spatial audio.
+- Applying volume or other settings no longer restarts the page the player has browsed to.
+
 ---
 
 ## [0.3.0] - 2026-12-28

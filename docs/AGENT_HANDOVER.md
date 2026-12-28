@@ -127,6 +127,10 @@ craftron/
    - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:`, same-origin, or `crossorigin` media; scale `el.volume` for everything else.
 9. **Native Browser Creation Is Asynchronous:**
    - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
+10. **Closing & Focusing Native Browsers (`CraftronOsrBrowser`):**
+   - `CefBrowser.close(true)` alone is vetoed by JCEF: the page stays alive and audible, `CefApp` never terminates, and the game process hangs on exit. Always use `closeForGood()`, and never close inside `onAfterCreated` (native crash).
+   - Forward `setFocus` only on changes; `CefClient.onGotFocus` calls it back and recurses until `StackOverflowError`.
+   - `getUIComponent()` must not return `null`.
 
 ---
 

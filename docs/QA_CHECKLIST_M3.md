@@ -35,3 +35,10 @@ Gunakan headphone/speaker stereo. Untuk uji audio, putar video YouTube di Videot
 ## 5. Stabilitas
 - [ ] Fabric **dan** NeoForge: tidak ada error Craftron baru di `logs/latest.log`
 - [ ] Setelah keluar game, tidak ada proses `jcef_helper.exe` yang tertinggal di Task Manager
+- [ ] Setelah keluar game, launcher **tidak** membuka console error dan game tertutup dengan exit code `0`
+
+## 6. Regresi Browser Ganda (perbaikan setelah `v0.3.0`)
+- [ ] Putar satu video YouTube minimal 5 menit → tidak memuat ulang sendiri dan hanya ada satu suara
+- [ ] Ubah volume lewat **Apply & Sync** saat video berjalan → video tidak mengulang dari awal
+- [ ] Hancurkan layar, keluar-masuk world, dan pindah dimensi saat video berjalan → suara lama langsung berhenti
+- [ ] Klik dan ketik di layar → tidak ada `Exception in thread "AWT-EventQueue-0"` di log

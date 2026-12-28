@@ -152,6 +152,7 @@ public final class VideotronClientManager {
 
             if (level == null || !level.isLoaded(pos)
                     || !(level.getBlockEntity(pos) instanceof LedPanelBlockEntity panel) || !panel.isController()) {
+                CraftronConstants.LOGGER.info("Closing Videotron at {}: removed or unloaded", pos.toShortString());
                 session.close();
                 it.remove();
                 continue;
@@ -242,6 +243,8 @@ public final class VideotronClientManager {
         void setLive(boolean live) {
             this.live = live;
             if (!live && surface != null) {
+                CraftronConstants.LOGGER.info("Freezing Videotron at {}: nearer screens use the Chromium budget",
+                        pos.toShortString());
                 String url = surface.currentUrl();
                 resumeUrl = UrlSanitizer.sanitize(url).equals(url) ? url : null;
                 surface.close();
@@ -294,6 +297,7 @@ public final class VideotronClientManager {
                 if (surface == null || surface.isClosed()) {
                     try {
                         String startUrl = resumeUrl != null && targetUrl.equals(appliedUrl) ? resumeUrl : targetUrl;
+                        CraftronConstants.LOGGER.info("Opening browser for Videotron at {}", pos.toShortString());
                         surface = engine.createSurface(startUrl, resolution.width(), resolution.height());
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
                         appliedUrl = targetUrl;
@@ -307,7 +311,10 @@ public final class VideotronClientManager {
                     }
                 } else {
                     if (!targetUrl.equals(appliedUrl)) {
-                        surface.loadUrl(targetUrl);
+                        // Applying e.g. a new volume also stores the page the player browsed to; don't restart it
+                        if (!targetUrl.equals(UrlSanitizer.sanitize(surface.currentUrl()))) {
+                            surface.loadUrl(targetUrl);
+                        }
                         appliedUrl = targetUrl;
                     }
                     if (resolution != appliedRes) {
