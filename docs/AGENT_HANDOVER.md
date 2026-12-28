@@ -65,6 +65,7 @@ craftron/
 │       ├── ColorAdjustment.java        # BGRA -> RGBA with brightness/contrast (vectorizable int math)
 │       ├── DirtyRegion.java            # Up to 8 separate changed rectangles, full frame above 55%
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
+│       ├── ProfileDirectory.java       # Claims a Chromium profile directory for this game process
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
@@ -171,6 +172,7 @@ craftron/
    - `CefAudioHandler` / `GetAudioHandler` does **not** exist in `me.friwi:jcef-api:152.0.6` or its native `libjcef`. Do not add `--enable-media-stream` (exposes host system audio to all sites). Use WebAudio / `captureStream` in JS (non-CORS cross-origin media cannot be captured).
    - Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
    - `UrlSanitizer` only normalizes and permits private addresses. Always run `NavigationRules.check` before showing a URL that a player or a stored preset supplies.
+   - Chromium allows one process per `root_cache_path`. A second process reports `READY` but never opens a page, so always take the path from `ProfileDirectory.claim`.
 13. **Shared Screens (Mode A) Invariants:**
    - Every client reports only outcomes that follow an input of its own player (`DisplaySync.onPlayerAction/onPlayerWheel`), or its own playback while it is the leader. Reporting anything else makes clients answer each other's redirects, autoplay, and ads forever.
    - Exactly one client at a time leads playback (heartbeat every 2 s, replaced after 5 s of silence). It yields while it shows an ad or is paused by the pause menu.

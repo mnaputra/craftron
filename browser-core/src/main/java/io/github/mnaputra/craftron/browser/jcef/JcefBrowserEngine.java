@@ -5,6 +5,7 @@ import io.github.mnaputra.craftron.browser.BrowserEngine;
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
 import io.github.mnaputra.craftron.browser.BrowserStatus;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
+import io.github.mnaputra.craftron.browser.ProfileDirectory;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.EnumProgress;
@@ -60,6 +61,8 @@ public final class JcefBrowserEngine implements BrowserEngine {
     private volatile float downloadProgress = 0.0f;
     private volatile String statusMessage = "Idle";
     private volatile BrowserConfig activeConfig;
+    /** Held until the process ends, because Chromium may outlive a {@link #shutdown()} that timed out. */
+    private volatile ProfileDirectory profileDirectory;
     private volatile CefApp cefApp;
     private volatile CefClient cefClient;
     private volatile NavigationFilter navigationFilter = (url, mainFrame) -> true;
@@ -81,7 +84,11 @@ public final class JcefBrowserEngine implements BrowserEngine {
             try {
                 Path installDir = config.customCefBundlePath().orElse(config.installDirectory());
                 Files.createDirectories(installDir);
-                Files.createDirectories(config.cacheDirectory());
+                ProfileDirectory profile = ProfileDirectory.claim(config.cacheDirectory());
+                this.profileDirectory = profile;
+                if (!profile.path().equals(config.cacheDirectory())) {
+                    LOGGER.info("Another game uses this game directory; using the browser profile {}", profile.path());
+                }
 
                 CefAppBuilder builder = new CefAppBuilder();
                 builder.setInstallDir(installDir.toFile());
@@ -108,8 +115,8 @@ public final class JcefBrowserEngine implements BrowserEngine {
 
                 CefSettings settings = builder.getCefSettings();
                 settings.windowless_rendering_enabled = true;
-                settings.root_cache_path = config.cacheDirectory().toAbsolutePath().toString();
-                settings.cache_path = config.cacheDirectory().resolve("profile").toAbsolutePath().toString();
+                settings.root_cache_path = profile.path().toAbsolutePath().toString();
+                settings.cache_path = profile.path().resolve("profile").toAbsolutePath().toString();
                 settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_WARNING;
                 if (!config.userAgent().isBlank()) {
                     settings.user_agent = config.userAgent();
