@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.2.1+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.3.0+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.2.1`)
+## 1. Current Project State (As of `v0.3.0`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -24,6 +24,16 @@
   - Unlit emissive screen rendering (`RenderTypes.text`) + 256-entry brightness/contrast LUT (`VideotronBrightness`) + smooth translucent fine-pitch SMD LED dot-matrix overlay (`RenderTypes.entityTranslucent`, 64 micro-LEDs/block, `LedPixelStyle`).
   - Direct crosshair hover cursor reticle, empty-hand right-click web clicking, Remote/Shift scroll wheel interception (`MixinMouseHandler`), unblurred live Keyboard Focus Mode (`VideotronKeyboardScreen` using SDL3 `onTextInputFocusChange` + `McKeyMapper`), and `craftron:videotron_remote` item (up-close + 24-block ranged reach).
   - Bounded daemon JCEF shutdown (prevents `ClientShutdownWatchdog` exit code 2).
+  - **QA:** M1 and M2 checklists signed off by Naufal on the `v0.2.1` build.
+- **Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting:**
+  - Distance-attenuated spatial audio + directional stereo panning via idempotent WebAudio injection (`SpatialAudioScript` + `SpatialAudioCalculator`), covering iframes and safely falling back to `el.volume` for non-CORS cross-origin media.
+  - Per-screen **Master Volume (`0%..100%`)** slider and **Mute** toggle in `VideotronControlScreen`, persisted in `LedPanelBlockEntity` and synced via `UpdateVideotronPayload` (NeoForge payload protocol v3).
+  - Adaptive frame-rate scaling (`AdaptiveFrameRate`: 30 / 15 / 5 FPS by distance, paused behind camera or beyond 80 blocks) and active Chromium instance budgeting (`BrowserBudget`: default 8 nearest live screens, farthest frozen on last frame and seamlessly resumed when approached).
+  - Client config file `config/craftron-client.json` (`CraftronClientConfig`: `audioRadius`, `maxActiveBrowsers`) and session memory release on browser tab disposal.
+  - **QA:** Released in `v0.3.0` — awaiting Naufal's Windows QA ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
+
+### Next Up
+- **Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control** (`feat/m4-multiplayer-redstone`, branched from `develop`).
 
 ---
 
@@ -42,12 +52,13 @@ craftron/
 │       ├── BrowserEngine.java          # Engine lifecycle interface
 │       ├── BrowserFrameBuffer.java     # Direct RGBA ByteBuffer + dirty rects + brightness/contrast LUT
 │       ├── BrowserStatus.java          # UNINITIALIZED/DOWNLOADING/INITIALIZING/READY/FAILED/SHUTDOWN
-│       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. M3 spatial audio hook)
+│       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. frame rate & spatial audio)
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
-│           └── JcefBrowserSurface.java # BrowserSurface implementation
+│           ├── JcefBrowserSurface.java # BrowserSurface implementation
+│           └── SpatialAudioScript.java # Idempotent WebAudio gain/pan script injected into every frame
 ├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
 │   └── src/main/java/io/github/mnaputra/craftron/
 │       ├── block/
@@ -56,11 +67,12 @@ craftron/
 │       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver bridge
 │       ├── client/
 │       │   ├── CraftronClient.java             # Shared client init, tick, world unload, shutdown hooks
+│       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audioRadius, maxActiveBrowsers)
 │       │   ├── CraftronClientHooks.java        # Server-safe hook indirection
 │       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
 │       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
 │       │   ├── McKeyMapper.java                # MC 26.4.1 InputConstants (SDL3 scancodes) -> AWT KeyEvent
-│       │   ├── VideotronClientManager.java     # BrowserEngine <-> RenderPearl CommandEncoder GPU manager
+│       │   ├── VideotronClientManager.java     # BrowserEngine <-> GPU manager; tickSessions() = budget, FPS, audio
 │       │   ├── VideotronControlScreen.java     # Full Remote Control GUI (Nav, URL, Res, Power, Brightness, Grid)
 │       │   ├── VideotronInteractionManager.java# Crosshair hover tracking, click, and scroll dispatch
 │       │   └── VideotronKeyboardScreen.java    # Unblurred live typing overlay (SDL3 text input)
@@ -70,8 +82,12 @@ craftron/
 │       ├── platform/                           # IPlatformHelper SPI + CraftronServices
 │       ├── registry/CraftronRegistry.java      # Loader-bound object holders
 │       └── videotron/
+│           ├── AdaptiveFrameRate.java          # Distance -> 30/15/5/1 FPS tiers
+│           ├── BrowserBudget.java              # Picks which screens may own a live Chromium instance
 │           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
 │           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
+│           ├── ScreenPlacement.java            # Pure-math screen rectangle: center, distance, behind-camera test
+│           ├── SpatialAudioCalculator.java     # Pure-math gain falloff & stereo pan
 │           ├── VideotronBrightness.java        # STANDARD / VIVID / HIGH / CINEMA
 │           ├── VideotronRaycast.java           # Pure-math 3D hit -> (u, v, px, py) projector
 │           └── VideotronResolution.java        # 640x360 .. 1920x1080 viewport presets
@@ -80,7 +96,8 @@ craftron/
 └── docs/
     ├── AGENT_HANDOVER.md               # This document
     ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
-    └── QA_CHECKLIST_M2.md              # M2 + v0.2.1 Windows QA checklist
+    ├── QA_CHECKLIST_M2.md              # Completed M2 + v0.2.1 Windows QA checklist
+    └── QA_CHECKLIST_M3.md              # M3 Windows QA checklist
 ```
 
 ---
@@ -106,13 +123,17 @@ craftron/
    - Open screens via `Minecraft.getInstance().gui.setScreen(...)`.
    - Block sounds use `BlockSoundSets.METAL` (`net.minecraft.world.level.block.sounds.BlockSoundSets`).
    - BlockEntityRenderers register into `BuiltInClientRegistries.BLOCK_ENTITY_RENDERER` (Fabric) / `DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, MOD_ID)` (NeoForge).
+8. **WebAudio Capture Is Irreversible (`SpatialAudioScript`):**
+   - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:`, same-origin, or `crossorigin` media; scale `el.volume` for everything else.
+9. **Native Browser Creation Is Asynchronous:**
+   - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
 
 ---
 
 ## 4. Roadmap & Specifications for Incoming Agents
 
-### Next Up: Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting
-**Target Branch:** `feat/m3-spatial-audio` (branched from `develop`)
+### Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting (Released — QA Pending)
+**Target Branch:** `feat/m3-spatial-audio` (merged into `develop` via PR #1, tagged `v0.3.0`)
 
 1. **Distance & Directional Stereo Spatial Audio:**
    - Enhance `JcefBrowserSurface.setAudioSpatial(float gain, float pan)` with an idempotent WebAudio wrapper (`AudioContext` + `MediaElementAudioSourceNode` + `GainNode` + `StereoPannerNode`) cached per `<video>`/`<audio>` element (fallback to `el.volume = gain` when CORS blocks WebAudio capture on cross-origin streams).
@@ -124,7 +145,7 @@ craftron/
 3. **Unit Tests Required:**
    - Pure-math `SpatialAudioCalculator` + JUnit 5 tests verifying distance falloff, mute outside range, and left/center/right stereo pan sign across player yaw angles.
 
-### Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control
+### Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control (Next Up)
 **Target Branch:** `feat/m4-multiplayer-redstone` (branched from `develop`)
 
 1. **Redstone Integration (`LedPanelBlock` + `LedPanelBlockEntity`):**
@@ -154,14 +175,14 @@ To keep collaboration crystal-clear between Naufal (PO/QA), Antigravity (Lead Ar
    git fetch origin
    git checkout develop
    git pull origin develop
-   git checkout -b feat/m3-spatial-audio
+   git checkout -b feat/m4-multiplayer-redstone
    ```
 2. **Verify locally before pushing:**
    ```bash
    ./gradlew check build --no-daemon
    ```
 3. **Open a Pull Request into `develop`** using the repository's `.github/PULL_REQUEST_TEMPLATE.md`:
-   - Prefix PR title with `[M3]` / `[Fix]` etc.
+   - Prefix PR title with `[M4]` / `[Fix]` etc.
    - Include a **"Handover Notes for Lead Review"** section summarizing design choices, any MC 26.4.1 APIs touched, and test results.
    - Wait for GitHub Actions CI (`Build & Test`) to turn green.
 4. **Lead Review & Release Gate:**

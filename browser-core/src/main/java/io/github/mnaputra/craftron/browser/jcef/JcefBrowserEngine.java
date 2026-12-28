@@ -178,7 +178,8 @@ public final class JcefBrowserEngine implements BrowserEngine {
         );
         osrBrowser.createImmediately();
 
-        JcefBrowserSurface surface = new JcefBrowserSurface(osrBrowser, frameBuffer, safeUrl, fps);
+        JcefBrowserSurface surface = new JcefBrowserSurface(
+                osrBrowser, frameBuffer, safeUrl, fps, activeSurfaces::remove);
         activeSurfaces.add(surface);
         return surface;
     }

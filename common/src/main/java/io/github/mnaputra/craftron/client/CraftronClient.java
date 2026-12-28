@@ -9,7 +9,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * Shared client initialization and lifecycle hooks invoked by Fabric and NeoForge client entrypoints.
  */
 public final class CraftronClient {
-    private static int cleanupCounter = 0;
+    private static final int SESSION_UPDATE_TICKS = 5;
+    private static int sessionTickCounter = 0;
 
     private CraftronClient() {}
 
@@ -34,14 +35,14 @@ public final class CraftronClient {
                 (controllerPos, hitLocation) ->
                         VideotronInteractionManager.getInstance().handleDirectClick(controllerPos, hitLocation)
         );
-        CraftronConstants.LOGGER.info("Craftron client initialized (M2 direct interaction enabled).");
+        CraftronConstants.LOGGER.info("Craftron client initialized (spatial audio enabled).");
     }
 
     public static void onClientTick() {
         VideotronInteractionManager.getInstance().tickHover();
-        if (++cleanupCounter >= 40) {
-            cleanupCounter = 0;
-            VideotronClientManager.getInstance().tickCleanup();
+        if (++sessionTickCounter >= SESSION_UPDATE_TICKS) {
+            sessionTickCounter = 0;
+            VideotronClientManager.getInstance().tickSessions();
         }
     }
 

@@ -89,7 +89,7 @@ public final class CraftronNeoForge {
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToServer(
                 UpdateVideotronPayload.TYPE,
                 UpdateVideotronPayload.STREAM_CODEC,

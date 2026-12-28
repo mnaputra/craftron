@@ -91,6 +91,32 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
         }
     }
 
+    /**
+     * Runs a script in the main frame and every iframe (embedded players live in cross-origin iframes).
+     */
+    public void executeJavaScriptInAllFrames(String code, String sourceUrl) {
+        if (!isNativeReady()) {
+            return;
+        }
+        List<String> frameIds = getFrameIdentifiers();
+        if (frameIds == null) {
+            return;
+        }
+        for (String frameId : frameIds) {
+            CefFrame frame = getFrameByIdentifier(frameId);
+            if (frame == null) {
+                continue;
+            }
+            try {
+                if (frame.isValid()) {
+                    frame.executeJavaScript(code, sourceUrl, 0);
+                }
+            } finally {
+                frame.dispose();
+            }
+        }
+    }
+
     public void dispatchMouseMove(int x, int y) {
         if (getNativeRef("CefBrowser") == 0L) {
             return;
@@ -243,6 +269,13 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
             future.complete(img);
         });
         return future;
+    }
+
+    /**
+     * Whether the asynchronously created native browser exists; before that, native calls are silently dropped.
+     */
+    public boolean isNativeReady() {
+        return getNativeRef("CefBrowser") != 0L;
     }
 
     public boolean isBrowserClosed() {

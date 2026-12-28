@@ -1,0 +1,74 @@
+package io.github.mnaputra.craftron.browser.jcef;
+
+import java.util.Locale;
+
+/**
+ * Builds the idempotent JavaScript snippet applying spatial gain &amp; stereo pan to every
+ * {@code <video>}/{@code <audio>} element of a frame.
+ * <p>
+ * Each element is routed once through {@code MediaElementAudioSourceNode -> GainNode -> StereoPannerNode}.
+ * Capturing a cross-origin stream served without CORS makes Chromium output permanent silence, so those
+ * elements are never captured and fall back to scaling {@code el.volume} (distance only, no pan).
+ */
+final class SpatialAudioScript {
+    private static final String TEMPLATE = """
+            (function(gain,pan){try{
+            var s=window.__craftronAudio;
+            if(!s){
+              s={gain:gain,pan:pan,ctx:null,els:new WeakMap()};
+              Object.defineProperty(window,'__craftronAudio',{value:s});
+              s.capturable=function(el){
+                if(el.paused||el.readyState<2||el.srcObject)return false;
+                var src=el.currentSrc||'';
+                if(/^(blob|data):/i.test(src)||el.crossOrigin!==null)return true;
+                try{return location.origin!=='null'&&new URL(src).origin===location.origin;}catch(e){return false;}
+              };
+              s.context=function(){
+                if(!s.ctx){s.ctx=new AudioContext();s.ctx.onstatechange=function(){s.sweep();};}
+                if(s.ctx.state==='suspended')s.ctx.resume().catch(function(){});
+                return s.ctx;
+              };
+              s.apply=function(el){
+                var st=s.els.get(el);
+                if(!st){st={base:el.volume,set:el.volume,gain:null,pan:null,blocked:false};s.els.set(el,st);}
+                if(!st.gain){
+                  if(Math.abs(el.volume-st.set)>0.0001)st.base=st.set=el.volume;
+                  if(!st.blocked&&s.capturable(el)){
+                    try{
+                      var ctx=s.context();
+                      if(ctx.state==='running'){
+                        var g=ctx.createGain(),p=ctx.createStereoPanner();
+                        g.gain.value=s.gain;p.pan.value=s.pan;
+                        ctx.createMediaElementSource(el).connect(g).connect(p).connect(ctx.destination);
+                        st.gain=g.gain;st.pan=p.pan;
+                        el.volume=st.base;
+                      }
+                    }catch(e){st.blocked=true;}
+                  }
+                }
+                if(st.gain){
+                  var now=s.context().currentTime;
+                  st.gain.setTargetAtTime(s.gain,now,0.08);
+                  st.pan.setTargetAtTime(s.pan,now,0.08);
+                }else{
+                  st.set=st.base*s.gain;
+                  if(el.volume!==st.set)el.volume=st.set;
+                }
+              };
+              s.sweep=function(){document.querySelectorAll('video,audio').forEach(function(el){try{s.apply(el);}catch(e){}});};
+              ['play','playing'].forEach(function(type){
+                document.addEventListener(type,function(ev){
+                  if(ev.target instanceof HTMLMediaElement)try{s.apply(ev.target);}catch(e){}
+                },true);
+              });
+            }
+            s.gain=gain;s.pan=pan;s.sweep();
+            }catch(e){}})(%.3f,%.3f);
+            """;
+
+    private SpatialAudioScript() {}
+
+    static String build(float gain, float pan) {
+        return String.format(Locale.ROOT, TEMPLATE, gain, pan);
+    }
+}

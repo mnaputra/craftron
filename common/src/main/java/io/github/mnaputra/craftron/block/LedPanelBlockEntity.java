@@ -4,6 +4,7 @@ import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
+import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.core.BlockPos;
@@ -23,8 +24,8 @@ import net.minecraft.world.phys.AABB;
 /**
  * BlockEntity backing each LED Panel block.
  * In a multiblock Videotron, one panel is elected as the Controller (bottom-left in screen space)
- * and holds the authoritative URL, resolution, brightness, LED dot-matrix style, power state,
- * and dimensions; member panels reference it.
+ * and holds the authoritative URL, resolution, brightness, LED dot-matrix style, audio volume,
+ * power state, and dimensions; member panels reference it.
  */
 public class LedPanelBlockEntity extends BlockEntity {
     private static final String KEY_CONTROLLER_X = "ControllerX";
@@ -38,6 +39,8 @@ public class LedPanelBlockEntity extends BlockEntity {
     private static final String KEY_BRIGHTNESS = "Brightness";
     private static final String KEY_PIXEL_STYLE = "PixelStyle";
     private static final String KEY_POWERED = "Powered";
+    private static final String KEY_VOLUME = "Volume";
+    private static final String KEY_MUTED = "Muted";
     private static final String KEY_RELOAD_NONCE = "ReloadNonce";
 
     private BlockPos controllerPos;
@@ -49,6 +52,8 @@ public class LedPanelBlockEntity extends BlockEntity {
     private VideotronBrightness brightness = VideotronBrightness.VIVID;
     private LedPixelStyle pixelStyle = LedPixelStyle.SUBTLE;
     private boolean powered = true;
+    private int volumePercent = SpatialAudioCalculator.MAX_VOLUME_PERCENT;
+    private boolean muted = false;
     private int reloadNonce = 0;
 
     public LedPanelBlockEntity(BlockPos pos, BlockState state) {
@@ -90,6 +95,14 @@ public class LedPanelBlockEntity extends BlockEntity {
 
     public boolean isPowered() {
         return powered;
+    }
+
+    public int getVolumePercent() {
+        return volumePercent;
+    }
+
+    public boolean isMuted() {
+        return muted;
     }
 
     public int getReloadNonce() {
@@ -152,7 +165,9 @@ public class LedPanelBlockEntity extends BlockEntity {
             VideotronResolution inheritedRes,
             VideotronBrightness inheritedBrightness,
             LedPixelStyle inheritedPixelStyle,
-            boolean inheritedPowered
+            boolean inheritedPowered,
+            int inheritedVolumePercent,
+            boolean inheritedMuted
     ) {
         this.controllerPos = newControllerPos;
         this.isController = controllerFlag;
@@ -164,6 +179,8 @@ public class LedPanelBlockEntity extends BlockEntity {
             this.brightness = inheritedBrightness != null ? inheritedBrightness : VideotronBrightness.VIVID;
             this.pixelStyle = inheritedPixelStyle != null ? inheritedPixelStyle : LedPixelStyle.SUBTLE;
             this.powered = inheritedPowered;
+            this.volumePercent = SpatialAudioCalculator.clampVolume(inheritedVolumePercent);
+            this.muted = inheritedMuted;
         }
         syncToClients();
     }
@@ -174,6 +191,8 @@ public class LedPanelBlockEntity extends BlockEntity {
             VideotronBrightness newBrightness,
             LedPixelStyle newPixelStyle,
             boolean newPowered,
+            int newVolumePercent,
+            boolean newMuted,
             boolean triggerReload
     ) {
         this.url = UrlSanitizer.sanitize(newUrl);
@@ -181,6 +200,8 @@ public class LedPanelBlockEntity extends BlockEntity {
         this.brightness = newBrightness != null ? newBrightness : VideotronBrightness.VIVID;
         this.pixelStyle = newPixelStyle != null ? newPixelStyle : LedPixelStyle.SUBTLE;
         this.powered = newPowered;
+        this.volumePercent = SpatialAudioCalculator.clampVolume(newVolumePercent);
+        this.muted = newMuted;
         if (triggerReload) {
             this.reloadNonce++;
         }
@@ -210,6 +231,8 @@ public class LedPanelBlockEntity extends BlockEntity {
         output.putInt(KEY_BRIGHTNESS, brightness.ordinal());
         output.putInt(KEY_PIXEL_STYLE, pixelStyle.ordinal());
         output.putBoolean(KEY_POWERED, powered);
+        output.putInt(KEY_VOLUME, volumePercent);
+        output.putBoolean(KEY_MUTED, muted);
         output.putInt(KEY_RELOAD_NONCE, reloadNonce);
     }
 
@@ -228,6 +251,9 @@ public class LedPanelBlockEntity extends BlockEntity {
         this.brightness = VideotronBrightness.byOrdinal(input.getIntOr(KEY_BRIGHTNESS, VideotronBrightness.VIVID.ordinal()));
         this.pixelStyle = LedPixelStyle.byOrdinal(input.getIntOr(KEY_PIXEL_STYLE, LedPixelStyle.SUBTLE.ordinal()));
         this.powered = input.getBooleanOr(KEY_POWERED, true);
+        this.volumePercent = SpatialAudioCalculator.clampVolume(
+                input.getIntOr(KEY_VOLUME, SpatialAudioCalculator.MAX_VOLUME_PERCENT));
+        this.muted = input.getBooleanOr(KEY_MUTED, false);
         this.reloadNonce = input.getIntOr(KEY_RELOAD_NONCE, 0);
     }
 

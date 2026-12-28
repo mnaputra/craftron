@@ -7,9 +7,11 @@ import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import io.github.mnaputra.craftron.network.UpdateVideotronPayload;
 import io.github.mnaputra.craftron.platform.CraftronServices;
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -17,13 +19,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /**
- * Full Videotron Remote Control GUI (Milestone 2):
+ * Full Videotron Remote Control GUI:
  * Navigation bar (Back / Forward / Reload / Home), URL entry, Resolution, Brightness/Contrast,
- * LED Dot-Matrix Grid Style, Power toggle, and direct Keyboard Input Mode launcher.
+ * LED Dot-Matrix Grid Style, Master Volume, Mute, Power toggle, and direct Keyboard Input Mode launcher.
  */
 public class VideotronControlScreen extends Screen {
     private static final int PANEL_WIDTH = 340;
-    private static final int PANEL_HEIGHT = 216;
+    private static final int PANEL_HEIGHT = 232;
 
     private final LedPanelBlockEntity controller;
     private final BlockPos controllerPos;
@@ -35,6 +37,8 @@ public class VideotronControlScreen extends Screen {
     private VideotronBrightness selectedBrightness;
     private LedPixelStyle selectedPixelStyle;
     private boolean powered;
+    private int volumePercent;
+    private boolean muted;
 
     private EditBox urlBox;
 
@@ -53,6 +57,8 @@ public class VideotronControlScreen extends Screen {
         this.selectedBrightness = controller.getBrightness();
         this.selectedPixelStyle = controller.getPixelStyle();
         this.powered = controller.isPowered();
+        this.volumePercent = controller.getVolumePercent();
+        this.muted = controller.isMuted();
     }
 
     @Override
@@ -123,7 +129,7 @@ public class VideotronControlScreen extends Screen {
                             this.selectedResolution = this.selectedResolution.next();
                             btn.setMessage(Component.literal(selectedResolution.label()));
                         })
-                        .bounds(left + 14, top + 94, halfW, 20)
+                        .bounds(left + 14, top + 92, halfW, 20)
                         .build()
         );
         this.addRenderableWidget(
@@ -131,7 +137,7 @@ public class VideotronControlScreen extends Screen {
                             this.powered = !this.powered;
                             btn.setMessage(powerLabel());
                         })
-                        .bounds(left + 20 + halfW, top + 94, halfW, 20)
+                        .bounds(left + 20 + halfW, top + 92, halfW, 20)
                         .build()
         );
 
@@ -141,7 +147,7 @@ public class VideotronControlScreen extends Screen {
                             this.selectedBrightness = this.selectedBrightness.next();
                             btn.setMessage(Component.literal(selectedBrightness.label()));
                         })
-                        .bounds(left + 14, top + 122, halfW, 20)
+                        .bounds(left + 14, top + 117, halfW, 20)
                         .build()
         );
         this.addRenderableWidget(
@@ -149,20 +155,55 @@ public class VideotronControlScreen extends Screen {
                             this.selectedPixelStyle = this.selectedPixelStyle.next();
                             btn.setMessage(Component.literal(selectedPixelStyle.label()));
                         })
-                        .bounds(left + 20 + halfW, top + 122, halfW, 20)
+                        .bounds(left + 20 + halfW, top + 117, halfW, 20)
                         .build()
         );
 
-        // Row 5: Apply & Sync (full width primary CTA)
+        // Row 5: Master Volume + Mute
+        this.addRenderableWidget(new VolumeSlider(left + 14, top + 142, halfW, 20));
+        this.addRenderableWidget(
+                Button.builder(muteLabel(), btn -> {
+                            this.muted = !this.muted;
+                            btn.setMessage(muteLabel());
+                        })
+                        .bounds(left + 20 + halfW, top + 142, halfW, 20)
+                        .build()
+        );
+
+        // Row 6: Apply & Sync (full width primary CTA)
         this.addRenderableWidget(
                 Button.builder(Component.translatable("screen.craftron.videotron.apply"), btn -> applyAndClose(false))
-                        .bounds(left + 14, top + 154, innerW, 22)
+                        .bounds(left + 14, top + 170, innerW, 22)
                         .build()
         );
     }
 
     private Component powerLabel() {
         return Component.translatable(powered ? "screen.craftron.videotron.power_on" : "screen.craftron.videotron.power_off");
+    }
+
+    private Component muteLabel() {
+        return Component.translatable(muted ? "screen.craftron.videotron.audio_muted" : "screen.craftron.videotron.audio_on");
+    }
+
+    private Component volumeLabel() {
+        return Component.translatable("screen.craftron.videotron.volume", volumePercent);
+    }
+
+    private final class VolumeSlider extends AbstractSliderButton {
+        private VolumeSlider(int x, int y, int width, int height) {
+            super(x, y, width, height, volumeLabel(), volumePercent / (double) SpatialAudioCalculator.MAX_VOLUME_PERCENT);
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(volumeLabel());
+        }
+
+        @Override
+        protected void applyValue() {
+            volumePercent = (int) Math.round(this.value * SpatialAudioCalculator.MAX_VOLUME_PERCENT);
+        }
     }
 
     private void applyAndClose(boolean triggerReload) {
@@ -174,6 +215,8 @@ public class VideotronControlScreen extends Screen {
                 selectedBrightness.ordinal(),
                 selectedPixelStyle.ordinal(),
                 powered,
+                volumePercent,
+                muted,
                 triggerReload
         ));
         onClose();
@@ -197,12 +240,12 @@ public class VideotronControlScreen extends Screen {
                 screenWidthBlocks,
                 screenHeightBlocks
         );
-        graphics.centeredText(this.font, statusText, this.width / 2, top + 186, 0xFF38BDF8);
+        graphics.centeredText(this.font, statusText, this.width / 2, top + 202, 0xFF38BDF8);
         graphics.centeredText(
                 this.font,
                 Component.translatable("screen.craftron.videotron.tip"),
                 this.width / 2,
-                top + 200,
+                top + 216,
                 0xFF94A3B8
         );
 

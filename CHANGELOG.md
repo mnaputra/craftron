@@ -10,9 +10,28 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 3 (`0.3.0`):** Distance-based & directional stereo spatial audio, adaptive distance FPS throttling, and active instance budgets.
 - **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
+
+---
+
+## [0.3.0] - 2026-12-28
+
+### Added (Milestone 3 — Spatial Audio & Performance Budgeting)
+- **Spatial audio:** Videotron sound fades with distance (silent beyond `audioRadius`, default 24 blocks) and pans between left and right as the player turns. Media in iframes is covered too; cross-origin streams without CORS fade with distance but cannot pan.
+- **Master Volume slider and Mute toggle** per screen in the Remote GUI, saved with the world and synced to all players.
+- **Adaptive frame rate:** 30 FPS below 16 blocks, 15 FPS up to 40, 5 FPS up to 80, paused beyond that or when the screen is fully behind the camera.
+- **Active Chromium budget:** only the nearest screens (default 8) stay live; the others freeze on their last frame and reopen the same page when approached.
+- Client settings file `config/craftron-client.json` (`audioRadius`, `maxActiveBrowsers`).
+- Milestone 3 Windows QA checklist ([`docs/QA_CHECKLIST_M3.md`](docs/QA_CHECKLIST_M3.md)) and unit tests for spatial audio, adaptive frame rate, screen placement, and Chromium budgeting.
+
+### Changed
+- The `update_videotron` packet carries volume and mute (NeoForge payload protocol bumped to version `3`), so client and server must run the same Craftron version.
+
+### Fixed
+- A powered-off Videotron no longer keeps playing sound.
+- Closed browser tabs are released from memory instead of being retained until the game exits.
+- Sanitized GitHub Actions artifact names on PR branches containing `/` (e.g., `1/merge`).
 
 ---
 
@@ -82,7 +101,8 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mnaputra/craftron/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/mnaputra/craftron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/mnaputra/craftron/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mnaputra/craftron/releases/tag/v0.1.0

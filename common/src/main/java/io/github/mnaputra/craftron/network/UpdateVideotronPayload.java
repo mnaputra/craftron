@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * Client-to-server payload updating a Videotron controller's URL, resolution, brightness,
- * LED pixel grid style, power state, or reload trigger.
+ * LED pixel grid style, power state, audio volume/mute, or reload trigger.
  */
 public record UpdateVideotronPayload(
         BlockPos controllerPos,
@@ -24,6 +24,8 @@ public record UpdateVideotronPayload(
         int brightnessOrdinal,
         int pixelStyleOrdinal,
         boolean powered,
+        int volumePercent,
+        boolean muted,
         boolean triggerReload
 ) implements CustomPacketPayload {
 
@@ -39,6 +41,8 @@ public record UpdateVideotronPayload(
                         buf.writeVarInt(payload.brightnessOrdinal());
                         buf.writeVarInt(payload.pixelStyleOrdinal());
                         buf.writeBoolean(payload.powered());
+                        buf.writeVarInt(payload.volumePercent());
+                        buf.writeBoolean(payload.muted());
                         buf.writeBoolean(payload.triggerReload());
                     },
                     buf -> new UpdateVideotronPayload(
@@ -46,6 +50,8 @@ public record UpdateVideotronPayload(
                             buf.readUtf(UrlSanitizer.MAX_URL_LENGTH),
                             buf.readVarInt(),
                             buf.readVarInt(),
+                            buf.readVarInt(),
+                            buf.readBoolean(),
                             buf.readVarInt(),
                             buf.readBoolean(),
                             buf.readBoolean()
@@ -80,6 +86,8 @@ public record UpdateVideotronPayload(
                         VideotronBrightness.byOrdinal(payload.brightnessOrdinal()),
                         LedPixelStyle.byOrdinal(payload.pixelStyleOrdinal()),
                         payload.powered(),
+                        payload.volumePercent(),
+                        payload.muted(),
                         payload.triggerReload()
                 );
             }
