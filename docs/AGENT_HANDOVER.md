@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.4.0+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.4.1+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.4.0`)
+## 1. Current Project State (As of `v0.4.1`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -32,12 +32,13 @@
   - Pause-menu suspension (`DisplayActivity`, `MediaPauseScript`, `isPaused() || gui.isPausing()`) stopping media playback, audio polling, and GPU uploads behind `ESC`/pause screens, plus double-buffered `BrowserFrameBuffer`, vectorizable 32-bit `ColorAdjustment`, multi-rect `DirtyRegion`, and `maxRenderFps`/`maxRenderFpsHighRes` client config caps.
   - Custom `512x512` `CT` mod icon (`assets/craftron/icon.png`) and bilingual `README.md` / `README.id.md`.
   - **QA:** Full M3 checklist (Sections 1–7) signed off by Naufal on `v0.3.1` ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
-- **Milestone 4 (`v0.4.0`) — Mode A Multiplayer Sync, Server Rules & Redstone Control:**
+- **Milestone 4 (`v0.4.0`) & Patch (`v0.4.1`) — Mode A Multiplayer Sync, Server Rules, Redstone & Profile Lock:**
   - Pure-Java outcome-based 2-way session sync (`DisplaySync`, `SharedDisplayState`, `SyncConflictResolver`, `PageAddresses`) + `PageSyncScript` (`CefMessageRouter` / `CefDisplayHandler.onAddressChange`) sharing URL, play/pause, timestamp, playback rate, and scroll across players with ad-desync isolation, private login-page keeping, late-joiner catch-up, and controller-break settings handover.
   - Centralized C2S & S2C payload registration (`CraftronNetwork`, `PROTOCOL_VERSION = "4"`), `VideotronServer`, `ActionThrottle`, and `IPlatformHelper.sendToTracking`/`sendToPlayer`.
   - Server rules & SSRF guard (`CraftronServerConfig`, `NavigationRules`, `PrivateNetworks`, JCEF `NavigationHandler`) enforcing max size, permissions, domain allow/block lists, and `blockPrivateNetworks` (`config/craftron-server.json`).
   - Redstone `IGNORE` / `POWER_SWITCH` / `PRESET_SELECTOR` (1–15) with `VideotronPresetScreen` editor.
-  - **QA:** Released in `v0.4.0` — awaiting Naufal's Windows multiplayer QA ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
+  - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
+  - **QA:** Released in `v0.4.1` — awaiting Naufal's Windows multiplayer QA ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
 
 ### Next Up
 - **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons** (`feat/m5-curved-corner`, branched from `develop`).
@@ -65,6 +66,7 @@ craftron/
 │       ├── ColorAdjustment.java        # BGRA -> RGBA with brightness/contrast (vectorizable int math)
 │       ├── DirtyRegion.java            # Up to 8 separate changed rectangles, full frame above 55%
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
+│       ├── ProfileDirectory.java       # Claims a Chromium profile directory for this game process
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
@@ -171,6 +173,7 @@ craftron/
    - `CefAudioHandler` / `GetAudioHandler` does **not** exist in `me.friwi:jcef-api:152.0.6` or its native `libjcef`. Do not add `--enable-media-stream` (exposes host system audio to all sites). Use WebAudio / `captureStream` in JS (non-CORS cross-origin media cannot be captured).
    - Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
    - `UrlSanitizer` only normalizes and permits private addresses. Always run `NavigationRules.check` before showing a URL that a player or a stored preset supplies.
+   - Chromium allows one process per `root_cache_path`. A second process reports `READY` but never opens a page, so always take the path from `ProfileDirectory.claim`.
 13. **Shared Screens (Mode A) Invariants:**
    - Every client reports only outcomes that follow an input of its own player (`DisplaySync.onPlayerAction/onPlayerWheel`), or its own playback while it is the leader. Reporting anything else makes clients answer each other's redirects, autoplay, and ads forever.
    - Exactly one client at a time leads playback (heartbeat every 2 s, replaced after 5 s of silence). It yields while it shows an ad or is paused by the pause menu.
