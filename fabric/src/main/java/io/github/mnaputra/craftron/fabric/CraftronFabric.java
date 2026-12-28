@@ -4,6 +4,7 @@ import io.github.mnaputra.craftron.CraftronCommon;
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
+import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import io.github.mnaputra.craftron.network.UpdateVideotronPayload;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
 import net.fabricmc.api.ModInitializer;
@@ -18,7 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -30,6 +30,7 @@ public final class CraftronFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         Identifier panelId = CraftronConstants.id("led_panel");
+        Identifier remoteId = CraftronConstants.id("videotron_remote");
 
         LedPanelBlock ledPanelBlock = Registry.register(
                 BuiltInRegistries.BLOCK,
@@ -38,7 +39,7 @@ public final class CraftronFabric implements ModInitializer {
                         .setId(ResourceKey.create(Registries.BLOCK, panelId))
                         .strength(2.0f, 6.0f)
                         .sound(BlockSoundSets.METAL)
-                        .lightLevel(state -> 10))
+                        .lightLevel(state -> 12))
         );
 
         BlockItem ledPanelItem = Registry.register(
@@ -47,6 +48,14 @@ public final class CraftronFabric implements ModInitializer {
                 new BlockItem(ledPanelBlock, new Item.Properties()
                         .setId(ResourceKey.create(Registries.ITEM, panelId))
                         .useBlockDescriptionPrefix())
+        );
+
+        VideotronRemoteItem remoteItem = Registry.register(
+                BuiltInRegistries.ITEM,
+                remoteId,
+                new VideotronRemoteItem(new Item.Properties()
+                        .setId(ResourceKey.create(Registries.ITEM, remoteId))
+                        .stacksTo(1))
         );
 
         BlockEntityType<LedPanelBlockEntity> ledPanelBeType = Registry.register(
@@ -61,11 +70,14 @@ public final class CraftronFabric implements ModInitializer {
                 FabricCreativeModeTab.builder()
                         .title(Component.translatable("itemGroup.craftron.main"))
                         .icon(() -> new ItemStack(ledPanelItem))
-                        .displayItems((params, output) -> output.accept(ledPanelItem))
+                        .displayItems((params, output) -> {
+                            output.accept(ledPanelItem);
+                            output.accept(remoteItem);
+                        })
                         .build()
         );
 
-        CraftronRegistry.bind(() -> ledPanelBlock, () -> ledPanelItem, () -> ledPanelBeType);
+        CraftronRegistry.bind(() -> ledPanelBlock, () -> ledPanelItem, () -> remoteItem, () -> ledPanelBeType);
 
         PayloadTypeRegistry.serverboundPlay().register(
                 UpdateVideotronPayload.TYPE,

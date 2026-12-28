@@ -4,6 +4,7 @@ import io.github.mnaputra.craftron.CraftronCommon;
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
+import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import io.github.mnaputra.craftron.neoforge.client.CraftronNeoForgeClient;
 import io.github.mnaputra.craftron.network.UpdateVideotronPayload;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
@@ -12,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
@@ -43,10 +45,16 @@ public final class CraftronNeoForge {
             () -> BlockBehaviour.Properties.of()
                     .strength(2.0f, 6.0f)
                     .sound(BlockSoundSets.METAL)
-                    .lightLevel(state -> 10)
+                    .lightLevel(state -> 12)
     );
 
     public static final DeferredItem<BlockItem> LED_PANEL_ITEM = ITEMS.registerSimpleBlockItem(LED_PANEL_BLOCK);
+
+    public static final DeferredItem<VideotronRemoteItem> VIDEOTRON_REMOTE_ITEM = ITEMS.registerItem(
+            "videotron_remote",
+            VideotronRemoteItem::new,
+            () -> new Item.Properties().stacksTo(1)
+    );
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LedPanelBlockEntity>> LED_PANEL_BE_TYPE =
             BLOCK_ENTITIES.register("led_panel", () -> new BlockEntityType<>(
@@ -58,7 +66,10 @@ public final class CraftronNeoForge {
             CREATIVE_TABS.register("main", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.craftron.main"))
                     .icon(() -> new ItemStack(LED_PANEL_ITEM.get()))
-                    .displayItems((params, output) -> output.accept(LED_PANEL_ITEM.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(LED_PANEL_ITEM.get());
+                        output.accept(VIDEOTRON_REMOTE_ITEM.get());
+                    })
                     .build());
 
     public CraftronNeoForge(IEventBus modEventBus, Dist dist) {
@@ -67,7 +78,7 @@ public final class CraftronNeoForge {
         BLOCK_ENTITIES.register(modEventBus);
         CREATIVE_TABS.register(modEventBus);
 
-        CraftronRegistry.bind(LED_PANEL_BLOCK, LED_PANEL_ITEM, LED_PANEL_BE_TYPE);
+        CraftronRegistry.bind(LED_PANEL_BLOCK, LED_PANEL_ITEM, VIDEOTRON_REMOTE_ITEM, LED_PANEL_BE_TYPE);
 
         modEventBus.addListener(this::registerPayloads);
         if (dist == Dist.CLIENT) {
@@ -78,7 +89,7 @@ public final class CraftronNeoForge {
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
         registrar.playToServer(
                 UpdateVideotronPayload.TYPE,
                 UpdateVideotronPayload.STREAM_CODEC,
