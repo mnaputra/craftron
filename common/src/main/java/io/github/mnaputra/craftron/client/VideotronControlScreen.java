@@ -7,6 +7,7 @@ import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import io.github.mnaputra.craftron.network.UpdateVideotronPayload;
 import io.github.mnaputra.craftron.platform.CraftronServices;
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.videotron.RedstoneMode;
 import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
@@ -14,33 +15,39 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
+import java.util.function.Consumer;
+
 /**
  * Full Videotron Remote Control GUI:
  * Navigation bar (Back / Forward / Reload / Home), URL entry, Resolution, Brightness/Contrast,
- * LED Dot-Matrix Grid Style, Master Volume, Mute, Power toggle, and direct Keyboard Input Mode launcher.
+ * LED Dot-Matrix Grid Style, Master Volume, Mute, Power toggle, Redstone mode and presets, and direct
+ * Keyboard Input Mode launcher.
  */
 public class VideotronControlScreen extends Screen {
     private static final int PANEL_WIDTH = 340;
-    private static final int PANEL_HEIGHT = 232;
+    private static final int PANEL_HEIGHT = 230;
 
     private final LedPanelBlockEntity controller;
     private final BlockPos controllerPos;
     private final int screenWidthBlocks;
     private final int screenHeightBlocks;
 
-    private String currentUrl;
+    private final String openedUrl;
+    private String enteredUrl;
     private VideotronResolution selectedResolution;
     private VideotronBrightness selectedBrightness;
     private LedPixelStyle selectedPixelStyle;
     private boolean powered;
     private int volumePercent;
     private boolean muted;
+    private RedstoneMode redstoneMode;
 
-    private EditBox urlBox;
+    private Button powerButton;
 
     public VideotronControlScreen(LedPanelBlockEntity controller) {
         super(Component.translatable("screen.craftron.videotron.title"));
@@ -49,16 +56,15 @@ public class VideotronControlScreen extends Screen {
         this.screenWidthBlocks = controller.getScreenWidth();
         this.screenHeightBlocks = controller.getScreenHeight();
 
-        BrowserSurface live = VideotronClientManager.getInstance().getSurface(controllerPos);
-        this.currentUrl = (live != null && live.currentUrl() != null && !live.currentUrl().isBlank())
-                ? live.currentUrl()
-                : controller.getUrl();
+        this.openedUrl = VideotronClientManager.getInstance().currentUrl(controller);
+        this.enteredUrl = openedUrl;
         this.selectedResolution = controller.getResolution();
         this.selectedBrightness = controller.getBrightness();
         this.selectedPixelStyle = controller.getPixelStyle();
         this.powered = controller.isPowered();
         this.volumePercent = controller.getVolumePercent();
         this.muted = controller.isMuted();
+        this.redstoneMode = controller.getRedstoneMode();
     }
 
     @Override
@@ -69,36 +75,30 @@ public class VideotronControlScreen extends Screen {
         int halfW = (innerW - 6) / 2;
 
         // Row 1: Navigation Toolbar (Back, Forward, Reload, Home, Keyboard Mode)
-        int navY = top + 28;
+        int navY = top + 22;
         int smallW = 54;
         int kbW = innerW - (smallW * 4) - 16;
 
         this.addRenderableWidget(
-                Button.builder(Component.translatable("screen.craftron.videotron.back"), btn -> {
-                            BrowserSurface s = VideotronClientManager.getInstance().getSurface(controllerPos);
-                            if (s != null) s.goBack();
-                        })
+                Button.builder(Component.translatable("screen.craftron.videotron.back"), btn ->
+                                navigateHistory(BrowserSurface::goBack))
                         .bounds(left + 14, navY, smallW, 20)
                         .build()
         );
         this.addRenderableWidget(
-                Button.builder(Component.translatable("screen.craftron.videotron.forward"), btn -> {
-                            BrowserSurface s = VideotronClientManager.getInstance().getSurface(controllerPos);
-                            if (s != null) s.goForward();
-                        })
+                Button.builder(Component.translatable("screen.craftron.videotron.forward"), btn ->
+                                navigateHistory(BrowserSurface::goForward))
                         .bounds(left + 14 + smallW + 4, navY, smallW, 20)
                         .build()
         );
         this.addRenderableWidget(
-                Button.builder(Component.translatable("screen.craftron.videotron.reload"), btn -> applyAndClose(true))
+                Button.builder(Component.translatable("screen.craftron.videotron.reload"), btn -> applyAndClose(changedUrl(), true))
                         .bounds(left + 14 + (smallW + 4) * 2, navY, smallW, 20)
                         .build()
         );
         this.addRenderableWidget(
-                Button.builder(Component.translatable("screen.craftron.videotron.home"), btn -> {
-                            this.urlBox.setValue(UrlSanitizer.DEFAULT_URL);
-                            applyAndClose(false);
-                        })
+                Button.builder(Component.translatable("screen.craftron.videotron.home"), btn ->
+                                applyAndClose(UrlSanitizer.DEFAULT_URL, false))
                         .bounds(left + 14 + (smallW + 4) * 3, navY, smallW, 20)
                         .build()
         );
@@ -110,18 +110,19 @@ public class VideotronControlScreen extends Screen {
         );
 
         // Row 2: URL Input
-        this.urlBox = new EditBox(
+        EditBox urlBox = new EditBox(
                 this.font,
                 left + 14,
-                top + 64,
+                top + 56,
                 innerW,
                 20,
                 Component.translatable("screen.craftron.videotron.url")
         );
-        this.urlBox.setMaxLength(UrlSanitizer.MAX_URL_LENGTH);
-        this.urlBox.setValue(this.currentUrl);
-        this.addRenderableWidget(this.urlBox);
-        this.setInitialFocus(this.urlBox);
+        urlBox.setMaxLength(UrlSanitizer.MAX_URL_LENGTH);
+        urlBox.setValue(this.enteredUrl);
+        urlBox.setResponder(value -> this.enteredUrl = value);
+        this.addRenderableWidget(urlBox);
+        this.setInitialFocus(urlBox);
 
         // Row 3: Resolution + Power
         this.addRenderableWidget(
@@ -129,17 +130,18 @@ public class VideotronControlScreen extends Screen {
                             this.selectedResolution = this.selectedResolution.next();
                             btn.setMessage(Component.literal(selectedResolution.label()));
                         })
-                        .bounds(left + 14, top + 92, halfW, 20)
+                        .bounds(left + 14, top + 82, halfW, 20)
                         .build()
         );
-        this.addRenderableWidget(
+        this.powerButton = this.addRenderableWidget(
                 Button.builder(powerLabel(), btn -> {
                             this.powered = !this.powered;
                             btn.setMessage(powerLabel());
                         })
-                        .bounds(left + 20 + halfW, top + 92, halfW, 20)
+                        .bounds(left + 20 + halfW, top + 82, halfW, 20)
                         .build()
         );
+        updatePowerButton();
 
         // Row 4: Brightness/Contrast + LED Dot-Matrix Pixel Style
         this.addRenderableWidget(
@@ -147,7 +149,7 @@ public class VideotronControlScreen extends Screen {
                             this.selectedBrightness = this.selectedBrightness.next();
                             btn.setMessage(Component.literal(selectedBrightness.label()));
                         })
-                        .bounds(left + 14, top + 117, halfW, 20)
+                        .bounds(left + 14, top + 104, halfW, 20)
                         .build()
         );
         this.addRenderableWidget(
@@ -155,27 +157,63 @@ public class VideotronControlScreen extends Screen {
                             this.selectedPixelStyle = this.selectedPixelStyle.next();
                             btn.setMessage(Component.literal(selectedPixelStyle.label()));
                         })
-                        .bounds(left + 20 + halfW, top + 117, halfW, 20)
+                        .bounds(left + 20 + halfW, top + 104, halfW, 20)
                         .build()
         );
 
         // Row 5: Master Volume + Mute
-        this.addRenderableWidget(new VolumeSlider(left + 14, top + 142, halfW, 20));
+        this.addRenderableWidget(new VolumeSlider(left + 14, top + 126, halfW, 20));
         this.addRenderableWidget(
                 Button.builder(muteLabel(), btn -> {
                             this.muted = !this.muted;
                             btn.setMessage(muteLabel());
                         })
-                        .bounds(left + 20 + halfW, top + 142, halfW, 20)
+                        .bounds(left + 20 + halfW, top + 126, halfW, 20)
                         .build()
         );
 
-        // Row 6: Apply & Sync (full width primary CTA)
+        // Row 6: Redstone Mode + Presets
         this.addRenderableWidget(
-                Button.builder(Component.translatable("screen.craftron.videotron.apply"), btn -> applyAndClose(false))
-                        .bounds(left + 14, top + 170, innerW, 22)
+                Button.builder(redstoneLabel(), btn -> {
+                            this.redstoneMode = this.redstoneMode.next();
+                            btn.setMessage(redstoneLabel());
+                            updatePowerButton();
+                        })
+                        .bounds(left + 14, top + 148, halfW, 20)
                         .build()
         );
+        this.addRenderableWidget(
+                Button.builder(Component.translatable("screen.craftron.videotron.presets"), btn ->
+                                this.minecraft.gui.setScreen(new VideotronPresetScreen(this, controller)))
+                        .bounds(left + 20 + halfW, top + 148, halfW, 20)
+                        .build()
+        );
+
+        // Row 7: Apply & Sync (full width primary CTA)
+        this.addRenderableWidget(
+                Button.builder(Component.translatable("screen.craftron.videotron.apply"), btn -> applyAndClose(changedUrl(), false))
+                        .bounds(left + 14, top + 174, innerW, 22)
+                        .build()
+        );
+    }
+
+    private void navigateHistory(Consumer<BrowserSurface> direction) {
+        BrowserSurface surface = VideotronClientManager.getInstance().getSurface(controllerPos);
+        if (surface != null) {
+            VideotronClientManager.getInstance().notePlayerAction(controllerPos);
+            direction.accept(surface);
+        }
+    }
+
+    private Component redstoneLabel() {
+        return Component.translatable("screen.craftron.videotron.redstone", Component.translatable(redstoneMode.translationKey()));
+    }
+
+    private void updatePowerButton() {
+        powerButton.active = !redstoneMode.controlsPower();
+        powerButton.setTooltip(powerButton.active
+                ? null
+                : Tooltip.create(Component.translatable("screen.craftron.videotron.power_by_redstone")));
     }
 
     private Component powerLabel() {
@@ -206,17 +244,22 @@ public class VideotronControlScreen extends Screen {
         }
     }
 
-    private void applyAndClose(boolean triggerReload) {
-        String safeUrl = UrlSanitizer.sanitize(this.urlBox.getValue());
+    /** Empty unless edited, or applying e.g. a new volume would take everyone back to an earlier page. */
+    private String changedUrl() {
+        return enteredUrl.equals(openedUrl) ? "" : enteredUrl;
+    }
+
+    private void applyAndClose(String url, boolean triggerReload) {
         CraftronServices.PLATFORM.sendToServer(new UpdateVideotronPayload(
                 controllerPos,
-                safeUrl,
+                url,
                 selectedResolution.ordinal(),
                 selectedBrightness.ordinal(),
                 selectedPixelStyle.ordinal(),
                 powered,
                 volumePercent,
                 muted,
+                redstoneMode.ordinal(),
                 triggerReload
         ));
         onClose();
@@ -230,8 +273,8 @@ public class VideotronControlScreen extends Screen {
         graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xE60F172A);
         graphics.fill(left, top, left + PANEL_WIDTH, top + 2, 0xFF00E5B4);
 
-        graphics.centeredText(this.font, this.title, this.width / 2, top + 10, 0xFFF8FAFC);
-        graphics.text(this.font, Component.translatable("screen.craftron.videotron.url"), left + 14, top + 53, 0xFF94A3B8);
+        graphics.centeredText(this.font, this.title, this.width / 2, top + 8, 0xFFF8FAFC);
+        graphics.text(this.font, Component.translatable("screen.craftron.videotron.url"), left + 14, top + 46, 0xFF94A3B8);
 
         BrowserEngine engine = VideotronClientManager.getInstance().engine();
         Component statusText = Component.translatable(

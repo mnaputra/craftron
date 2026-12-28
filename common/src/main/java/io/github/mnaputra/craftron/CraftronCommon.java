@@ -1,5 +1,6 @@
 package io.github.mnaputra.craftron;
 
+import io.github.mnaputra.craftron.config.CraftronServerConfig;
 import io.github.mnaputra.craftron.platform.CraftronServices;
 
 /**
@@ -15,5 +16,6 @@ public final class CraftronCommon {
                 CraftronServices.PLATFORM.getPlatformName(),
                 CraftronServices.PLATFORM.isClientEnvironment() ? "CLIENT" : "SERVER"
         );
+        CraftronServerConfig.get(); // Lets server owners find the file after the first start
     }
 }

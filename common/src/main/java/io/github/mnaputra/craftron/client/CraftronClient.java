@@ -2,6 +2,7 @@ package io.github.mnaputra.craftron.client;
 
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
+import io.github.mnaputra.craftron.config.NavigationRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -35,7 +36,8 @@ public final class CraftronClient {
                 (controllerPos, hitLocation) ->
                         VideotronInteractionManager.getInstance().handleDirectClick(controllerPos, hitLocation)
         );
-        CraftronConstants.LOGGER.info("Craftron client initialized (spatial audio enabled).");
+        CraftronClientHooks.registerSyncReceiver(new VideotronSyncReceiver());
+        CraftronConstants.LOGGER.info("Craftron client initialized (spatial audio, shared screens).");
     }
 
     public static void onClientTick() {
@@ -49,6 +51,7 @@ public final class CraftronClient {
 
     public static void onWorldUnload() {
         VideotronClientManager.getInstance().clearAllDisplays();
+        VideotronClientManager.getInstance().setNavigationRules(NavigationRules.DEFAULTS);
     }
 
     public static void onClientStopping() {
