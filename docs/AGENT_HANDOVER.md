@@ -1,0 +1,168 @@
+# Craftron — Technical Handover & Multi-Agent Continuation Guide
+
+**Repository:** `https://github.com/mnaputra/craftron`  
+**Current Version:** `0.2.1+mc26.4.1` (SemVer 2.0.0)  
+**Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
+**QA Environment:** Windows 10/11 (x64), Java 25  
+**Lead Architect:** Antigravity (Google DeepMind)  
+**Product Owner & QA Lead:** Naufal (`mnaputra`)
+
+---
+
+## 1. Current Project State (As of `v0.2.1`)
+
+### Completed Milestones
+- **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
+  - 4-module MultiLoader Gradle setup (`browser-core`, `common`, `fabric`, `neoforge`) on Java 25 + Gradle 9.9.4.
+  - Headless JCEF 152 Chromium engine (`me.friwi:jcefmaven:152.0.6`) with zero JOGL/Swing dependency and automatic runtime binary download into `.minecraft/craftron/jcef-bundle/`.
+  - `craftron:led_panel` block supporting all 6 orientations (walls N/S/E/W, floor UP, ceiling DOWN) with automatic rectangular multiblock merging/splitting (`MultiblockSolver` + `LedPanelMultiblockManager`).
+  - Client-server configuration sync via vanilla `CustomPacketPayload` (`UpdateVideotronPayload`).
+  - GitHub Actions CI/CD (`.github/workflows/build.yml`) auto-building Fabric & NeoForge JARs and publishing GitHub Releases on `v*` tags.
+- **Milestone 2 (`v0.2.0` + hotfix `v0.2.1`) — Direct Interaction, Remote & Performance:**
+  - Zero-loop GPU texture upload via `CommandEncoder.writeToTexture` with direct RGBA `ByteBuffer` and CEF `dirtyRects` partial updates (~100x faster at `1920x1080`).
+  - Full multiblock AABB frustum culling fix (`LedPanelBlockEntity.computeWorldBounds()` + NeoForge `getRenderBoundingBox`) and non-unloading Chromium session lifecycle (pauses gently when looking away instead of closing/reloading).
+  - Unlit emissive screen rendering (`RenderTypes.text`) + 256-entry brightness/contrast LUT (`VideotronBrightness`) + smooth translucent fine-pitch SMD LED dot-matrix overlay (`RenderTypes.entityTranslucent`, 64 micro-LEDs/block, `LedPixelStyle`).
+  - Direct crosshair hover cursor reticle, empty-hand right-click web clicking, Remote/Shift scroll wheel interception (`MixinMouseHandler`), unblurred live Keyboard Focus Mode (`VideotronKeyboardScreen` using SDL3 `onTextInputFocusChange` + `McKeyMapper`), and `craftron:videotron_remote` item (up-close + 24-block ranged reach).
+  - Bounded daemon JCEF shutdown (prevents `ClientShutdownWatchdog` exit code 2).
+
+---
+
+## 2. Codebase Map
+
+```text
+craftron/
+├── AGENTS.md                           # Mandatory rules for all agents
+├── gradle.properties                   # Single source of truth for SemVer & MC/loader/JCEF versions
+├── build-logic/                        # Shared MultiLoader Gradle conventions
+├── browser-core/                       # PURE JAVA 25 — ZERO Minecraft imports!
+│   ├── src/main/java/org/cef/browser/
+│   │   └── CraftronOsrBrowser.java     # Pure headless CefBrowser_N subclass (no JOGL/Swing)
+│   └── src/main/java/io/github/mnaputra/craftron/browser/
+│       ├── BrowserConfig.java          # Install/cache paths, target FPS, custom CEF path
+│       ├── BrowserEngine.java          # Engine lifecycle interface
+│       ├── BrowserFrameBuffer.java     # Direct RGBA ByteBuffer + dirty rects + brightness/contrast LUT
+│       ├── BrowserStatus.java          # UNINITIALIZED/DOWNLOADING/INITIALIZING/READY/FAILED/SHUTDOWN
+│       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. M3 spatial audio hook)
+│       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
+│       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
+│       └── jcef/
+│           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
+│           └── JcefBrowserSurface.java # BrowserSurface implementation
+├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
+│   └── src/main/java/io/github/mnaputra/craftron/
+│       ├── block/
+│       │   ├── LedPanelBlock.java              # 6-way block, useItemOn (Remote/BlockItem), useWithoutItem (click)
+│       │   ├── LedPanelBlockEntity.java        # ValueInput/Output persistence, computeWorldBounds(), sync
+│       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver bridge
+│       ├── client/
+│       │   ├── CraftronClient.java             # Shared client init, tick, world unload, shutdown hooks
+│       │   ├── CraftronClientHooks.java        # Server-safe hook indirection
+│       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
+│       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
+│       │   ├── McKeyMapper.java                # MC 26.4.1 InputConstants (SDL3 scancodes) -> AWT KeyEvent
+│       │   ├── VideotronClientManager.java     # BrowserEngine <-> RenderPearl CommandEncoder GPU manager
+│       │   ├── VideotronControlScreen.java     # Full Remote Control GUI (Nav, URL, Res, Power, Brightness, Grid)
+│       │   ├── VideotronInteractionManager.java# Crosshair hover tracking, click, and scroll dispatch
+│       │   └── VideotronKeyboardScreen.java    # Unblurred live typing overlay (SDL3 text input)
+│       ├── item/VideotronRemoteItem.java       # Remote item (up-close + 24-block ranged raycast)
+│       ├── mixin/MixinMouseHandler.java        # Intercepts MouseHandler.onScroll(JDD)V for web scrolling
+│       ├── network/UpdateVideotronPayload.java # C2S config sync packet
+│       ├── platform/                           # IPlatformHelper SPI + CraftronServices
+│       ├── registry/CraftronRegistry.java      # Loader-bound object holders
+│       └── videotron/
+│           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
+│           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
+│           ├── VideotronBrightness.java        # STANDARD / VIVID / HIGH / CINEMA
+│           ├── VideotronRaycast.java           # Pure-math 3D hit -> (u, v, px, py) projector
+│           └── VideotronResolution.java        # 640x360 .. 1920x1080 viewport presets
+├── fabric/                             # Thin Fabric 26.4.1 adapter (JiJ bundles browser-core)
+├── neoforge/                           # Thin NeoForge 26.4.1 adapter (JarJar bundles browser-core + AABB override)
+└── docs/
+    ├── AGENT_HANDOVER.md               # This document
+    ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
+    └── QA_CHECKLIST_M2.md              # M2 + v0.2.1 Windows QA checklist
+```
+
+---
+
+## 3. Critical Minecraft `26.4.1` & JCEF Gotchas (Do NOT Re-Introduce!)
+
+1. **Minecraft `26.4.1` uses SDL3 scancodes (`InputConstants.KEY_*`), NOT GLFW key codes:**
+   - `KEY_ESCAPE = 41`, `KEY_RETURN = 40`, `KEY_BACKSPACE = 42`, `KEY_A = 4..KEY_Z = 29`.
+   - Always check `event.isEscape()` and map via `McKeyMapper`.
+   - **SDL3 Text Input Activation:** Any custom `Screen` wanting `charTyped(CharacterEvent)` MUST call `Minecraft.getInstance().onTextInputFocusChange(this, true)` in `init()` and `false` in `removed()`.
+2. **Screen Background Blur:**
+   - Override `extractBackground(GuiGraphicsExtractor)` as a no-op if a screen should leave the 3D world crisp and unblurred.
+3. **RenderPearl GPU Texture Uploads:**
+   - `DynamicTexture` was replaced by `TextureResources` + `ExternalTextureProvider` + `CommandEncoder.writeToTexture(gpuTex, directRgbaByteBuffer, 0, 0, destX, destY, rectW, rectH)`.
+   - Never copy pixel-by-pixel on the render thread — keep all color conversion & LUT work inside `BrowserFrameBuffer` on CEF's background paint thread.
+4. **RenderTypes & Shading:**
+   - `RenderTypes.entitySolid` applies directional diffuse shading (makes Videotrons look dim). Use `RenderTypes.text` for the main unlit emissive screen, and `RenderTypes.entityTranslucent` for soft alpha-blended overlays (LED grid & hover cursor).
+5. **Frustum Culling on NeoForge vs Fabric:**
+   - NeoForge patches `LevelExtractor` to frustum-cull via `IBlockEntityRendererExtension.getRenderBoundingBox(T)`. Always keep `NeoForgeLedPanelRenderer.getRenderBoundingBox` returning `blockEntity.computeWorldBounds()`.
+6. **JCEF Split-Package Protection:**
+   - `browser-core` bundles `jcefmaven` + `jcef-api` + `commons-compress` into a single JAR and strips `CefBrowserOsr*.class` / `CefRenderer*.class` + `jogl-all` / `gluegen-rt`. Do NOT add `jcef-api` as a separate dependency in `fabric` or `neoforge`, or NeoForge JPMS will crash with a split-package error on `org.cef.browser`.
+7. **Screen Registry & Sounds in MC `26.4.1`:**
+   - Open screens via `Minecraft.getInstance().gui.setScreen(...)`.
+   - Block sounds use `BlockSoundSets.METAL` (`net.minecraft.world.level.block.sounds.BlockSoundSets`).
+   - BlockEntityRenderers register into `BuiltInClientRegistries.BLOCK_ENTITY_RENDERER` (Fabric) / `DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, MOD_ID)` (NeoForge).
+
+---
+
+## 4. Roadmap & Specifications for Incoming Agents
+
+### Next Up: Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting
+**Target Branch:** `feat/m3-spatial-audio` (branched from `develop`)
+
+1. **Distance & Directional Stereo Spatial Audio:**
+   - Enhance `JcefBrowserSurface.setAudioSpatial(float gain, float pan)` with an idempotent WebAudio wrapper (`AudioContext` + `MediaElementAudioSourceNode` + `GainNode` + `StereoPannerNode`) cached per `<video>`/`<audio>` element (fallback to `el.volume = gain` when CORS blocks WebAudio capture on cross-origin streams).
+   - Compute real-time `gain` (distance attenuation using inverse-square / smoothstep curve from `0` to configurable `audioRadius`, default `24` blocks; `0` outside radius) and `pan` (`dot(playerRightVector, dirToScreenCenter)` clamped to `[-1, +1]`) every ~5 ticks in `VideotronClientManager`!
+   - Add per-screen **Master Volume (`0%..100%`)** + **Mute toggle** to `LedPanelBlockEntity`, `UpdateVideotronPayload`, and `VideotronControlScreen`.
+2. **Adaptive Performance & Memory Budgeting:**
+   - Distance-based dynamic FPS scaling (`30 FPS` when `< 16` blocks, `15 FPS` at `16–40` blocks, `5 FPS` at `40–80` blocks, paused `1 FPS` beyond `80` blocks or facing completely away).
+   - Configurable client max active Chromium instances budget (e.g., default `8` nearest Videotrons live; farther ones display standby thumbnail until player approaches).
+3. **Unit Tests Required:**
+   - Pure-math `SpatialAudioCalculator` + JUnit 5 tests verifying distance falloff, mute outside range, and left/center/right stereo pan sign across player yaw angles.
+
+### Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control
+**Target Branch:** `feat/m4-multiplayer-redstone` (branched from `develop`)
+
+1. **Redstone Integration (`LedPanelBlock` + `LedPanelBlockEntity`):**
+   - Add `RedstoneMode` enum (`IGNORE`, `POWER_SWITCH`, `PRESET_SELECTOR`).
+   - `POWER_SWITCH`: high Redstone signal turns Videotron ON; low turns it OFF.
+   - `PRESET_SELECTOR`: analog Redstone signal strength `1..15` loads saved URL preset `#1..#15` (`0` = powered off or home URL).
+   - Add preset list editor UI tab/dialog inside `VideotronControlScreen` and sync via server packet.
+2. **Server Security & Permissions Config (`config/craftron-server.json`):**
+   - Configurable `maxScreenWidth`, `maxScreenHeight`, `requireOpToEditUrl`, `domainAllowlist`, `domainBlocklist`.
+   - Enforce all domain/permission checks server-side inside `UpdateVideotronPayload.handleOnServer`.
+
+### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons
+**Target Branch:** `feat/m5-curved-corner` (branched from `develop`)
+
+1. **Curved & Corner LED Panels:**
+   - Introduce `craftron:curved_led_panel` (inner/outer 90° corner or multi-segment arc) and path-based strip topology solver (`CurvedMultiblockSolver`) generalizing `MultiblockSolver` from planar `(u, v)` grids to continuous horizontal strip paths `(s, v)` with arc-length UV parameterization `u = s / totalArcLength`.
+   - Update `LedPanelBlockEntityRenderer` to emit one quad strip per column segment along the curve/corner with seamless UV continuity, and update `VideotronRaycast` to project hits on curved/corner faces accurately.
+
+---
+
+## 5. GitHub Workflow & Lead Architect Monitoring Protocol
+
+To keep collaboration crystal-clear between Naufal (PO/QA), Antigravity (Lead Architect), and any other contributing agent:
+
+1. **Sync before starting:**
+   ```bash
+   git fetch origin
+   git checkout develop
+   git pull origin develop
+   git checkout -b feat/m3-spatial-audio
+   ```
+2. **Verify locally before pushing:**
+   ```bash
+   ./gradlew check build --no-daemon
+   ```
+3. **Open a Pull Request into `develop`** using the repository's `.github/PULL_REQUEST_TEMPLATE.md`:
+   - Prefix PR title with `[M3]` / `[Fix]` etc.
+   - Include a **"Handover Notes for Lead Review"** section summarizing design choices, any MC 26.4.1 APIs touched, and test results.
+   - Wait for GitHub Actions CI (`Build & Test`) to turn green.
+4. **Lead Review & Release Gate:**
+   - Antigravity (Lead Architect) reviews the PR via `gh pr view` / `gh pr diff`, approves or requests changes, merges into `develop`, updates `CHANGELOG.md` & `gradle.properties` (`MAJOR.MINOR.PATCH`), merges `develop` → `main`, and tags `vX.Y.Z` to trigger automatic GitHub Release creation for Naufal's Windows QA.
