@@ -1,17 +1,21 @@
 <div align="center">
 
+<img src="common/src/main/resources/assets/craftron/icon.png" alt="Craftron Logo" width="160" height="160" />
+
 # Craftron
 
-**Modern Chromium-Powered LED & Videotron Multiblock Displays for Minecraft: Java Edition**
+**Modern Chromium-Powered LED & Videotron Cinema Displays for Minecraft: Java Edition**
 
 [![Build & Test](https://github.com/mnaputra/craftron/actions/workflows/build.yml/badge.svg)](https://github.com/mnaputra/craftron/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/tag/mnaputra/craftron?label=version&sort=semver)](https://github.com/mnaputra/craftron/tags)
-[![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-22c55e)](https://www.minecraft.net/)
+[![Release](https://img.shields.io/github/v/tag/mnaputra/craftron?label=version&sort=semver&color=0284c7)](https://github.com/mnaputra/craftron/tags)
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-0ea5e9)](https://www.minecraft.net/)
 [![Loaders](https://img.shields.io/badge/Loaders-Fabric%20%7C%20NeoForge-38bdf8)](#installation)
-[![Java](https://img.shields.io/badge/Java-25-f59e0b)](https://adoptium.net/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-a855f7)](LICENSE)
+[![Java](https://img.shields.io/badge/Java-25-0369a1)](https://adoptium.net/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1d4ed8)](LICENSE)
 
-*Built from the ground up with a clean, decoupled architecture so in-world Chromium displays stay continuously up to date with modern and future Minecraft releases.*
+*Turn any wall, floor, or ceiling into a bright, interactive Chromium cinema & LED Videotron — engineered with a clean, decoupled architecture to stay up to date with modern and future Minecraft releases.*
+
+[Overview](#overview) • [Features & Roadmap](#features--roadmap) • [Installation](#installation) • [Building](#building-from-source) • [Credits](#credits)
 
 </div>
 
