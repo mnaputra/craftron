@@ -77,6 +77,8 @@ Craftron creates `.minecraft/config/craftron-client.json` on first use (restart 
 | :--- | :---: | :---: | :--- |
 | `audioRadius` | `24` | `4`–`128` | Distance in blocks at which Videotron audio becomes silent |
 | `maxActiveBrowsers` | `8` | `1`–`32` | Maximum number of live Chromium screens; farther ones freeze on their last frame |
+| `maxRenderFps` | `30` | `5`–`30` | Frame rate cap of screens up to 1280x720 |
+| `maxRenderFpsHighRes` | `24` | `5`–`30` | Frame rate cap of screens above 1280x720 |
 
 ---
 

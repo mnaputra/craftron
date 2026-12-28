@@ -31,6 +31,10 @@
   - Adaptive frame-rate scaling (`AdaptiveFrameRate`: 30 / 15 / 5 FPS by distance, paused behind camera or beyond 80 blocks) and active Chromium instance budgeting (`BrowserBudget`: default 8 nearest live screens, farthest frozen on last frame and seamlessly resumed when approached).
   - Client config file `config/craftron-client.json` (`CraftronClientConfig`: `audioRadius`, `maxActiveBrowsers`) and session memory release on browser tab disposal.
   - **QA:** Signed off by Naufal ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)) on the browser-lifecycle fix build (`004a3e2`), not on `v0.3.0` itself.
+- **Unreleased (`fix/performance-pause-opt`) — Pause & Pixel Pipeline Performance:**
+  - Pages are suspended while a pausing screen is open (`DisplayActivity`, `MediaPauseScript`), and uploads stop.
+  - Double-buffered `BrowserFrameBuffer` with separate dirty rectangles; `maxRenderFps` / `maxRenderFpsHighRes` client settings.
+  - **QA:** pending, see section 7 of [`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md).
 
 ### Next Up
 - **Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control** (`feat/m4-multiplayer-redstone`, branched from `develop`).
@@ -50,14 +54,17 @@ craftron/
 │   └── src/main/java/io/github/mnaputra/craftron/browser/
 │       ├── BrowserConfig.java          # Install/cache paths, target FPS, custom CEF path
 │       ├── BrowserEngine.java          # Engine lifecycle interface
-│       ├── BrowserFrameBuffer.java     # Direct RGBA ByteBuffer + dirty rects + brightness/contrast LUT
+│       ├── BrowserFrameBuffer.java     # Double-buffered RGBA frames; the render thread never waits
 │       ├── BrowserStatus.java          # UNINITIALIZED/DOWNLOADING/INITIALIZING/READY/FAILED/SHUTDOWN
 │       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. frame rate & spatial audio)
+│       ├── ColorAdjustment.java        # BGRA -> RGBA with brightness/contrast (vectorizable int math)
+│       ├── DirtyRegion.java            # Up to 8 separate changed rectangles, full frame above 55%
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
 │           ├── JcefBrowserSurface.java # BrowserSurface implementation
+│           ├── MediaPauseScript.java   # Pauses/resumes page media together with the game
 │           └── SpatialAudioScript.java # Idempotent WebAudio gain/pan script injected into every frame
 ├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
 │   └── src/main/java/io/github/mnaputra/craftron/
@@ -67,7 +74,7 @@ craftron/
 │       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver bridge
 │       ├── client/
 │       │   ├── CraftronClient.java             # Shared client init, tick, world unload, shutdown hooks
-│       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audioRadius, maxActiveBrowsers)
+│       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audio radius, browser budget, FPS caps)
 │       │   ├── CraftronClientHooks.java        # Server-safe hook indirection
 │       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
 │       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
@@ -84,6 +91,7 @@ craftron/
 │       └── videotron/
 │           ├── AdaptiveFrameRate.java          # Distance -> 30/15/5/1 FPS tiers
 │           ├── BrowserBudget.java              # Picks which screens may own a live Chromium instance
+│           ├── DisplayActivity.java            # What a screen may do now: media, repainting, FPS, upload pacing
 │           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
 │           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
 │           ├── ScreenPlacement.java            # Pure-math screen rectangle: center, distance, behind-camera test
@@ -112,7 +120,8 @@ craftron/
    - Override `extractBackground(GuiGraphicsExtractor)` as a no-op if a screen should leave the 3D world crisp and unblurred.
 3. **RenderPearl GPU Texture Uploads:**
    - `DynamicTexture` was replaced by `TextureResources` + `ExternalTextureProvider` + `CommandEncoder.writeToTexture(gpuTex, directRgbaByteBuffer, 0, 0, destX, destY, rectW, rectH)`.
-   - Never copy pixel-by-pixel on the render thread — keep all color conversion & LUT work inside `BrowserFrameBuffer` on CEF's background paint thread.
+   - Never copy pixel-by-pixel on the render thread — keep all color conversion inside `BrowserFrameBuffer` on CEF's background paint thread.
+   - Never block the render thread on `BrowserFrameBuffer`'s lock: `uploadRgba` uses `tryLock` and retries on the next game frame. There is no raw copy of the page, so a brightness change asks Chromium to repaint (`requestRepaint()`).
 4. **RenderTypes & Shading:**
    - `RenderTypes.entitySolid` applies directional diffuse shading (makes Videotrons look dim). Use `RenderTypes.text` for the main unlit emissive screen, and `RenderTypes.entityTranslucent` for soft alpha-blended overlays (LED grid & hover cursor).
 5. **Frustum Culling on NeoForge vs Fabric:**
@@ -131,6 +140,9 @@ craftron/
    - `CefBrowser.close(true)` alone is vetoed by JCEF: the page stays alive and audible, `CefApp` never terminates, and the game process hangs on exit. Always use `closeForGood()`, and never close inside `onAfterCreated` (native crash).
    - Forward `setFocus` only on changes; `CefClient.onGotFocus` calls it back and recurses until `StackOverflowError`.
    - `getUIComponent()` must not return `null`.
+11. **Detecting the Pause Menu:**
+   - `Minecraft.isPaused()` stays `false` in multiplayer and LAN worlds. Also check `Minecraft.gui.isPausing()` (there is no `Minecraft.screen`; use `gui.screen()`).
+   - `BrowserSurface.setPaused(true)` only slows repainting. Pages stay "visible" and keep decoding video until `setMediaPaused(true)`.
 
 ---
 
