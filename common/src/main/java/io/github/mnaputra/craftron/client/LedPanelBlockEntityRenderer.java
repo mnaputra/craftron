@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.AABB;
@@ -22,17 +23,18 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Renders the live Chromium Videotron quad across an entire multiblock LED screen from its
  * bottom-left Controller panel across all 6 orientations (walls, floors, and ceilings).
- * <p>
- * Uses unlit emissive {@link RenderTypes#text(Identifier)} so colors stay vibrant and bright
- * without directional shadow dimming, layers an optional SMD LED dot-matrix pixel pitch overlay,
- * and renders a live hover cursor reticle when the player aims at the screen.
+ * <ul>
+ *     <li>Primary screen uses unlit emissive {@link RenderTypes#text(Identifier)} for bright, true RGB colors.</li>
+ *     <li>LED dot-matrix overlay &amp; hover cursor use smooth translucent {@link RenderTypes#entityTranslucent(Identifier)}
+ *     at fine pitch (64 micro-LEDs per block) so text remains crystal-sharp.</li>
+ * </ul>
  */
 public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanelBlockEntity, LedPanelRenderState> {
     private static final float SURFACE_OFFSET = 0.004f;
     private static final float OVERLAY_OFFSET = 0.0055f;
     private static final float CURSOR_OFFSET = 0.007f;
     private static final float BEZEL_INSET = 0.015f;
-    private static final float LED_TILES_PER_BLOCK = 2.0f;
+    private static final float LED_TILES_PER_BLOCK = 4.0f;
 
     private static final Identifier LED_GRID_SUBTLE = CraftronConstants.id("textures/misc/led_grid_subtle.png");
     private static final Identifier LED_GRID_VIVID = CraftronConstants.id("textures/misc/led_grid_vivid.png");
@@ -96,12 +98,12 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
         float spanH = Math.max(0.1f, h - BEZEL_INSET * 2f);
 
         // 1. Primary live Chromium screen layer (unlit full-bright emissive via RenderTypes.text)
-        submitQuad(submitNodeCollector, poseStack, state.textureId, basis, SURFACE_OFFSET, spanW, spanH, 0f, 0f, 1f, 1f);
+        submitEmissiveQuad(submitNodeCollector, poseStack, state.textureId, basis, SURFACE_OFFSET, spanW, spanH);
 
-        // 2. Optional SMD LED dot-matrix pixel pitch overlay
+        // 2. Smooth translucent fine-pitch SMD LED dot-matrix overlay (64 micro-LEDs/block)
         if (state.pixelStyle != LedPixelStyle.OFF) {
             Identifier gridTex = state.pixelStyle == LedPixelStyle.VIVID ? LED_GRID_VIVID : LED_GRID_SUBTLE;
-            submitQuad(
+            submitTranslucentQuad(
                     submitNodeCollector,
                     poseStack,
                     gridTex,
@@ -116,13 +118,46 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
             );
         }
 
-        // 3. Live hover cursor dot when player aims at the Videotron
+        // 3. Smooth translucent live hover cursor dot when player aims at the Videotron
         if (state.hasHoverCursor) {
             submitCursorDot(submitNodeCollector, poseStack, basis, spanW, spanH, state.hoverU, state.hoverV);
         }
     }
 
-    private static void submitQuad(
+    private static void submitEmissiveQuad(
+            SubmitNodeCollector collector,
+            PoseStack poseStack,
+            Identifier texture,
+            FaceBasis basis,
+            float normalOffset,
+            float spanW,
+            float spanH
+    ) {
+        float ox = 0.5f + basis.nx * (0.5f + normalOffset) - basis.rx * (0.5f - BEZEL_INSET) - basis.ux * (0.5f - BEZEL_INSET);
+        float oy = 0.5f + basis.ny * (0.5f + normalOffset) - basis.ry * (0.5f - BEZEL_INSET) - basis.uy * (0.5f - BEZEL_INSET);
+        float oz = 0.5f + basis.nz * (0.5f + normalOffset) - basis.rz * (0.5f - BEZEL_INSET) - basis.uz * (0.5f - BEZEL_INSET);
+
+        float rx = basis.rx * spanW, ry = basis.ry * spanW, rz = basis.rz * spanW;
+        float ux = basis.ux * spanH, uy = basis.uy * spanH, uz = basis.uz * spanH;
+
+        float x0 = ox,            y0 = oy,            z0 = oz;
+        float x1 = ox + rx,       y1 = oy + ry,       z1 = oz + rz;
+        float x2 = ox + rx + ux,  y2 = oy + ry + uy,  z2 = oz + rz + uz;
+        float x3 = ox + ux,       y3 = oy + uy,       z3 = oz + uz;
+
+        collector.submitCustomGeometry(
+                poseStack,
+                RenderTypes.text(texture),
+                (PoseStack.Pose pose, VertexConsumer vc) -> {
+                    emitTextVertex(vc, pose, x0, y0, z0, 0f, 1f);
+                    emitTextVertex(vc, pose, x1, y1, z1, 1f, 1f);
+                    emitTextVertex(vc, pose, x2, y2, z2, 1f, 0f);
+                    emitTextVertex(vc, pose, x3, y3, z3, 0f, 0f);
+                }
+        );
+    }
+
+    private static void submitTranslucentQuad(
             SubmitNodeCollector collector,
             PoseStack poseStack,
             Identifier texture,
@@ -149,12 +184,12 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
 
         collector.submitCustomGeometry(
                 poseStack,
-                RenderTypes.text(texture),
+                RenderTypes.entityTranslucent(texture),
                 (PoseStack.Pose pose, VertexConsumer vc) -> {
-                    emitTextVertex(vc, pose, x0, y0, z0, u0, v1);
-                    emitTextVertex(vc, pose, x1, y1, z1, u1, v1);
-                    emitTextVertex(vc, pose, x2, y2, z2, u1, v0);
-                    emitTextVertex(vc, pose, x3, y3, z3, u0, v0);
+                    emitEntityVertex(vc, pose, x0, y0, z0, u0, v1, basis);
+                    emitEntityVertex(vc, pose, x1, y1, z1, u1, v1, basis);
+                    emitEntityVertex(vc, pose, x2, y2, z2, u1, v0, basis);
+                    emitEntityVertex(vc, pose, x3, y3, z3, u0, v0, basis);
                 }
         );
     }
@@ -168,7 +203,7 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
             float hoverU,
             float hoverV
     ) {
-        float halfSize = 0.045f;
+        float halfSize = 0.04f;
         float centerAlongR = hoverU * spanW;
         float centerAlongU = (1.0f - hoverV) * spanH;
 
@@ -185,12 +220,12 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
 
         collector.submitCustomGeometry(
                 poseStack,
-                RenderTypes.text(POINTER_DOT),
+                RenderTypes.entityTranslucent(POINTER_DOT),
                 (PoseStack.Pose pose, VertexConsumer vc) -> {
-                    emitTextVertex(vc, pose, cx - rx - ux, cy - ry - uy, cz - rz - uz, 0f, 1f);
-                    emitTextVertex(vc, pose, cx + rx - ux, cy + ry - uy, cz + rz - uz, 1f, 1f);
-                    emitTextVertex(vc, pose, cx + rx + ux, cy + ry + uy, cz + rz + uz, 1f, 0f);
-                    emitTextVertex(vc, pose, cx - rx + ux, cy - ry + uy, cz - rz + uz, 0f, 0f);
+                    emitEntityVertex(vc, pose, cx - rx - ux, cy - ry - uy, cz - rz - uz, 0f, 1f, basis);
+                    emitEntityVertex(vc, pose, cx + rx - ux, cy + ry - uy, cz + rz - uz, 1f, 1f, basis);
+                    emitEntityVertex(vc, pose, cx + rx + ux, cy + ry + uy, cz + rz + uz, 1f, 0f, basis);
+                    emitEntityVertex(vc, pose, cx - rx + ux, cy - ry + uy, cz - rz + uz, 0f, 0f, basis);
                 }
         );
     }
@@ -208,6 +243,24 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
                 .setColor(255, 255, 255, 255)
                 .setUv(u, v)
                 .setLight(LightCoordsUtil.FULL_BRIGHT);
+    }
+
+    private static void emitEntityVertex(
+            VertexConsumer vc,
+            PoseStack.Pose pose,
+            float x,
+            float y,
+            float z,
+            float u,
+            float v,
+            FaceBasis basis
+    ) {
+        vc.addVertex(pose, x, y, z)
+                .setColor(255, 255, 255, 255)
+                .setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(LightCoordsUtil.FULL_BRIGHT)
+                .setNormal(pose, basis.nx, basis.ny, basis.nz);
     }
 
     @Override

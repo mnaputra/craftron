@@ -1,11 +1,15 @@
 package io.github.mnaputra.craftron.block;
 
 import io.github.mnaputra.craftron.client.CraftronClientHooks;
+import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -40,7 +44,6 @@ public class LedPanelBlock extends BaseEntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        // Face directly toward the player (supports walls, floors, and ceilings naturally)
         Direction facing = context.getNearestLookingDirection().getOpposite();
         return defaultBlockState().setValue(FACING, facing);
     }
@@ -80,6 +83,39 @@ public class LedPanelBlock extends BaseEntityBlock {
     }
 
     @Override
+    protected InteractionResult useItemOn(
+            ItemStack itemStack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hitResult
+    ) {
+        // Holding Videotron Remote: open Remote Control GUI (or Keyboard Mode when sneaking)
+        if (itemStack.getItem() instanceof VideotronRemoteItem) {
+            if (level.isClientSide()) {
+                BlockEntity be = level.getBlockEntity(pos);
+                if (be instanceof LedPanelBlockEntity panel) {
+                    if (player.isShiftKeyDown()) {
+                        CraftronClientHooks.openKeyboardScreen(panel.getControllerPos());
+                    } else {
+                        CraftronClientHooks.openVideotronScreen(panel.getControllerPos());
+                    }
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        // Holding any BlockItem (e.g. placing adjacent LED panels): let vanilla place the block
+        if (itemStack.getItem() instanceof BlockItem) {
+            return InteractionResult.PASS;
+        }
+
+        return InteractionResult.TRY_WITH_EMPTY_HAND;
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(
             BlockState state,
             Level level,
@@ -92,7 +128,6 @@ public class LedPanelBlock extends BaseEntityBlock {
             if (be instanceof LedPanelBlockEntity panel) {
                 boolean hitFrontFace = hitResult.getDirection() == state.getValue(FACING);
                 if (!player.isShiftKeyDown() && hitFrontFace) {
-                    // Direct click on the live webpage at the crosshair UV coordinate
                     CraftronClientHooks.clickVideotronSurface(panel.getControllerPos(), hitResult.getLocation());
                 } else {
                     CraftronClientHooks.openVideotronScreen(panel.getControllerPos());
