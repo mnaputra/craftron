@@ -10,9 +10,27 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 3 (`0.3.0`):** Distance-based & directional stereo spatial audio, off-screen/distance FPS throttling tuning, and memory budget controls.
+- **Milestone 3 (`0.3.0`):** Distance-based & directional stereo spatial audio, adaptive distance FPS throttling, and active instance budgets.
 - **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
+
+---
+
+## [0.2.1] - 2026-12-28
+
+### Fixed
+- **LED Dot-Matrix Pixel Overlay:** Replaced coarse cutout-style overlay with smooth alpha-blended `RenderTypes.entityTranslucent` at ultra-fine SMD micro-LED pitch (64 micro-LEDs/block) so webpage text stays crystal-clear while preserving a realistic Videotron pixel texture.
+- **Live Keyboard Typing Mode (`VideotronKeyboardScreen`):**
+  - Fixed Minecraft `26.4.1` SDL3 scancode handling (`event.isEscape()` + new `McKeyMapper` using `InputConstants.KEY_*`) so `ESC`, `Enter`, `Backspace`, arrows, and shortcuts work reliably.
+  - Activated Minecraft `26.4.1` SDL3 text input via `Minecraft.getInstance().onTextInputFocusChange(this, true/false)` so typed characters (`charTyped`) are delivered live into Chromium.
+  - Removed background screen blur (`extractBackground` override) so the 3D Videotron stays sharp while typing, and added a clickable `Exit (ESC)` button.
+- **Videotron Remote (`craftron:videotron_remote`):**
+  - Overrode `LedPanelBlock.useItemOn` so right-clicking a panel with the Remote opens the Remote Control GUI (`Shift + Right-Click` opens Keyboard Mode) instead of being intercepted by `useWithoutItem`, while holding `BlockItem`s places blocks normally.
+  - Added 24-block ranged raycast to `VideotronRemoteItem.use` so the Remote works from across the room.
+- **Clean Game Shutdown:** Bounded JCEF disposal (`cefClient`/`cefApp.dispose()`) on a 2-second daemon thread so Minecraft's `ClientShutdownWatchdog` no longer hangs with exit code `2`.
+
+### Added
+- Multi-agent engineering & GitHub monitoring protocol ([`AGENTS.md`](AGENTS.md) and [`docs/AGENT_HANDOVER.md`](docs/AGENT_HANDOVER.md)).
 
 ---
 
@@ -64,6 +82,7 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/mnaputra/craftron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/mnaputra/craftron/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mnaputra/craftron/releases/tag/v0.1.0
