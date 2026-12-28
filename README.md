@@ -41,8 +41,8 @@ craftron/
 | Milestone | SemVer | Status | Highlights |
 | :--- | :---: | :---: | :--- |
 | **M1 — Foundation & Live Videotron MVP** | `0.1.0` | **Completed** | 6-direction LED Panel (walls, floors, ceilings), automatic rectangular multiblock merging/splitting, JCEF auto-downloader, live Chromium rendering, URL/Resolution/Power GUI & sync |
-| **M2 — Direct Interaction, Remote & Performance** | `0.2.0` | **Released (QA Ready)** | Zero-loop direct GPU upload & dirty rects (smooth 1080p), full multiblock AABB anti-cull, unlit emissive brightness/contrast & LED dot-matrix pixel effect, crosshair hover/click/scroll, live Keyboard Mode & **Videotron Remote** item |
-| **M3 — Spatial Audio & Performance** | `0.3.0` | Planned | Distance falloff + directional stereo panning, frustum/distance FPS throttling, memory budgets |
+| **M2 — Direct Interaction, Remote & Performance** | `0.2.1` | **Completed** | Zero-loop direct GPU upload & dirty rects (smooth 1080p), full multiblock AABB anti-cull, unlit emissive brightness/contrast & LED dot-matrix pixel effect, crosshair hover/click/scroll, live Keyboard Mode & **Videotron Remote** item |
+| **M3 — Spatial Audio & Performance** | `0.3.0` | In Review | Distance falloff + directional stereo panning, per-screen volume & mute, distance FPS throttling, active Chromium instance budget |
 | **M4 — Multiplayer & Redstone Control** | `0.4.0` | Planned | Server domain allow/deny lists, permissions, Redstone power switch & 1–15 analog preset selector |
 | **M5 — Curved & Corner Videotrons** | `0.5.0` | Planned | Concave/convex curved LED panels and 90° wrap-around corner Videotrons with seamless UV mapping |
 
@@ -65,6 +65,14 @@ craftron/
 4. On first launch, Craftron automatically downloads the platform-matched Chromium/JCEF runtime (~120 MB, one-time) into `.minecraft/craftron/jcef-bundle/` while displaying a live progress bar on the Videotron.
 
 > **Video Codec Note:** Standard JCEF/CEF builds support **VP8, VP9, AV1, Opus, and WebM** (covering YouTube and modern web video out of the box). For proprietary H.264/MP4/DRM streams, `BrowserConfig` supports pointing to a custom local CEF bundle built with `proprietary_codecs`.
+
+### Client Settings
+Craftron creates `.minecraft/config/craftron-client.json` on first use (restart the game after editing):
+
+| Key | Default | Range | Meaning |
+| :--- | :---: | :---: | :--- |
+| `audioRadius` | `24` | `4`–`128` | Distance in blocks at which Videotron audio becomes silent |
+| `maxActiveBrowsers` | `8` | `1`–`32` | Maximum number of live Chromium screens; farther ones freeze on their last frame |
 
 ---
 
@@ -89,7 +97,7 @@ Craftron follows **[Semantic Versioning 2.0.0](https://semver.org/)** (`MAJOR.MI
 - `develop` — Active integration branch
 - `feat/*`, `fix/*`, `chore/*` — Short-lived topic branches
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit, and release guidelines, [AGENTS.md](AGENTS.md) and [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) for multi-agent continuation & Lead Architect review protocols, and [docs/QA_CHECKLIST_M2.md](docs/QA_CHECKLIST_M2.md) for the Milestone 2 Windows QA checklist.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit, and release guidelines, [AGENTS.md](AGENTS.md) and [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) for multi-agent continuation & Lead Architect review protocols, and [docs/QA_CHECKLIST_M3.md](docs/QA_CHECKLIST_M3.md) for the Milestone 3 Windows QA checklist.
 
 ---
 

@@ -24,6 +24,10 @@
   - Unlit emissive screen rendering (`RenderTypes.text`) + 256-entry brightness/contrast LUT (`VideotronBrightness`) + smooth translucent fine-pitch SMD LED dot-matrix overlay (`RenderTypes.entityTranslucent`, 64 micro-LEDs/block, `LedPixelStyle`).
   - Direct crosshair hover cursor reticle, empty-hand right-click web clicking, Remote/Shift scroll wheel interception (`MixinMouseHandler`), unblurred live Keyboard Focus Mode (`VideotronKeyboardScreen` using SDL3 `onTextInputFocusChange` + `McKeyMapper`), and `craftron:videotron_remote` item (up-close + 24-block ranged reach).
   - Bounded daemon JCEF shutdown (prevents `ClientShutdownWatchdog` exit code 2).
+  - **QA:** M1 and M2 checklists signed off by Naufal on the `v0.2.1` build.
+
+### In Review
+- **Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting:** implemented on `feat/m3-spatial-audio`; awaiting Lead review and Windows QA ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
 
 ---
 
@@ -42,12 +46,13 @@ craftron/
 │       ├── BrowserEngine.java          # Engine lifecycle interface
 │       ├── BrowserFrameBuffer.java     # Direct RGBA ByteBuffer + dirty rects + brightness/contrast LUT
 │       ├── BrowserStatus.java          # UNINITIALIZED/DOWNLOADING/INITIALIZING/READY/FAILED/SHUTDOWN
-│       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. M3 spatial audio hook)
+│       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. frame rate & spatial audio)
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
-│           └── JcefBrowserSurface.java # BrowserSurface implementation
+│           ├── JcefBrowserSurface.java # BrowserSurface implementation
+│           └── SpatialAudioScript.java # Idempotent WebAudio gain/pan script injected into every frame
 ├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
 │   └── src/main/java/io/github/mnaputra/craftron/
 │       ├── block/
@@ -56,11 +61,12 @@ craftron/
 │       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver bridge
 │       ├── client/
 │       │   ├── CraftronClient.java             # Shared client init, tick, world unload, shutdown hooks
+│       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audioRadius, maxActiveBrowsers)
 │       │   ├── CraftronClientHooks.java        # Server-safe hook indirection
 │       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
 │       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
 │       │   ├── McKeyMapper.java                # MC 26.4.1 InputConstants (SDL3 scancodes) -> AWT KeyEvent
-│       │   ├── VideotronClientManager.java     # BrowserEngine <-> RenderPearl CommandEncoder GPU manager
+│       │   ├── VideotronClientManager.java     # BrowserEngine <-> GPU manager; tickSessions() = budget, FPS, audio
 │       │   ├── VideotronControlScreen.java     # Full Remote Control GUI (Nav, URL, Res, Power, Brightness, Grid)
 │       │   ├── VideotronInteractionManager.java# Crosshair hover tracking, click, and scroll dispatch
 │       │   └── VideotronKeyboardScreen.java    # Unblurred live typing overlay (SDL3 text input)
@@ -70,8 +76,12 @@ craftron/
 │       ├── platform/                           # IPlatformHelper SPI + CraftronServices
 │       ├── registry/CraftronRegistry.java      # Loader-bound object holders
 │       └── videotron/
+│           ├── AdaptiveFrameRate.java          # Distance -> 30/15/5/1 FPS tiers
+│           ├── BrowserBudget.java              # Picks which screens may own a live Chromium instance
 │           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
 │           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
+│           ├── ScreenPlacement.java            # Pure-math screen rectangle: center, distance, behind-camera test
+│           ├── SpatialAudioCalculator.java     # Pure-math gain falloff & stereo pan
 │           ├── VideotronBrightness.java        # STANDARD / VIVID / HIGH / CINEMA
 │           ├── VideotronRaycast.java           # Pure-math 3D hit -> (u, v, px, py) projector
 │           └── VideotronResolution.java        # 640x360 .. 1920x1080 viewport presets
@@ -80,7 +90,8 @@ craftron/
 └── docs/
     ├── AGENT_HANDOVER.md               # This document
     ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
-    └── QA_CHECKLIST_M2.md              # M2 + v0.2.1 Windows QA checklist
+    ├── QA_CHECKLIST_M2.md              # Completed M2 + v0.2.1 Windows QA checklist
+    └── QA_CHECKLIST_M3.md              # M3 Windows QA checklist
 ```
 
 ---
@@ -106,12 +117,16 @@ craftron/
    - Open screens via `Minecraft.getInstance().gui.setScreen(...)`.
    - Block sounds use `BlockSoundSets.METAL` (`net.minecraft.world.level.block.sounds.BlockSoundSets`).
    - BlockEntityRenderers register into `BuiltInClientRegistries.BLOCK_ENTITY_RENDERER` (Fabric) / `DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, MOD_ID)` (NeoForge).
+8. **WebAudio Capture Is Irreversible (`SpatialAudioScript`):**
+   - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:`, same-origin, or `crossorigin` media; scale `el.volume` for everything else.
+9. **Native Browser Creation Is Asynchronous:**
+   - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
 
 ---
 
 ## 4. Roadmap & Specifications for Incoming Agents
 
-### Next Up: Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting
+### Milestone 3 (`v0.3.0`) — Spatial Audio & Performance Budgeting (Implemented, In Review)
 **Target Branch:** `feat/m3-spatial-audio` (branched from `develop`)
 
 1. **Distance & Directional Stereo Spatial Audio:**
