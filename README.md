@@ -105,6 +105,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit, and release guidel
 
 - **Naufal ([`mnaputra`](https://github.com/mnaputra))** — Product Owner, Concept & QA Lead
 - **Antigravity (Google DeepMind)** — Lead Developer & Software Architect
+- **Claude (Anthropic)** — Contributing Developer (AI Collaborator — Milestone 3 spatial audio & performance budgeting)
 - **Chromium, CEF, JCEF & `jcefmaven`** — Embedded Chromium engine & Java runtime bindings
 - **Fabric, NeoForge & `MultiLoader-Template`** — Multi-loader Minecraft modding ecosystem
 
