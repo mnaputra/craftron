@@ -89,7 +89,7 @@ Craftron follows **[Semantic Versioning 2.0.0](https://semver.org/)** (`MAJOR.MI
 - `develop` — Active integration branch
 - `feat/*`, `fix/*`, `chore/*` — Short-lived topic branches
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for full branching, commit, and release guidelines, and [docs/QA_CHECKLIST_M1.md](docs/QA_CHECKLIST_M1.md) for the Milestone 1 Windows QA checklist.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit, and release guidelines, [AGENTS.md](AGENTS.md) and [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) for multi-agent continuation & Lead Architect review protocols, and [docs/QA_CHECKLIST_M2.md](docs/QA_CHECKLIST_M2.md) for the Milestone 2 Windows QA checklist.
 
 ---
 
