@@ -9,28 +9,38 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * Shared client initialization and lifecycle hooks invoked by Fabric and NeoForge client entrypoints.
  */
 public final class CraftronClient {
-    private static int tickCounter = 0;
+    private static int cleanupCounter = 0;
 
     private CraftronClient() {}
 
     public static void init() {
-        CraftronClientHooks.registerOpenScreenHandler(controllerPos -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.level == null) {
-                return;
-            }
-            BlockEntity be = mc.level.getBlockEntity(controllerPos);
-            if (be instanceof LedPanelBlockEntity panel) {
-                LedPanelBlockEntity controller = panel.resolveController();
-                mc.gui.setScreen(new VideotronControlScreen(controller));
-            }
-        });
-        CraftronConstants.LOGGER.info("Craftron client initialized.");
+        CraftronClientHooks.registerHandlers(
+                controllerPos -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc.level == null) return;
+                    BlockEntity be = mc.level.getBlockEntity(controllerPos);
+                    if (be instanceof LedPanelBlockEntity panel) {
+                        mc.gui.setScreen(new VideotronControlScreen(panel.resolveController()));
+                    }
+                },
+                controllerPos -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc.level == null) return;
+                    BlockEntity be = mc.level.getBlockEntity(controllerPos);
+                    if (be instanceof LedPanelBlockEntity panel) {
+                        mc.gui.setScreen(new VideotronKeyboardScreen(panel.resolveController()));
+                    }
+                },
+                (controllerPos, hitLocation) ->
+                        VideotronInteractionManager.getInstance().handleDirectClick(controllerPos, hitLocation)
+        );
+        CraftronConstants.LOGGER.info("Craftron client initialized (M2 direct interaction enabled).");
     }
 
     public static void onClientTick() {
-        if (++tickCounter >= 40) {
-            tickCounter = 0;
+        VideotronInteractionManager.getInstance().tickHover();
+        if (++cleanupCounter >= 40) {
+            cleanupCounter = 0;
             VideotronClientManager.getInstance().tickCleanup();
         }
     }

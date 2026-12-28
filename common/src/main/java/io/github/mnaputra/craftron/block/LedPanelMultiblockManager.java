@@ -1,10 +1,12 @@
 package io.github.mnaputra.craftron.block;
 
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.videotron.LedPixelStyle;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.SolvedScreen;
+import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -43,7 +45,6 @@ public final class LedPanelMultiblockManager {
         }
         FaceBasis basis = toFaceBasis(facing);
 
-        // Collect all connected coplanar LED panels sharing the same facing direction
         Set<IntPos> found = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
 
@@ -51,7 +52,6 @@ public final class LedPanelMultiblockManager {
             found.add(toIntPos(origin));
             queue.add(origin);
         } else {
-            // Seed BFS from all 4 in-plane neighbors of the removed panel
             for (BlockPos neighbor : inPlaneNeighbors(origin, basis)) {
                 if (isMatchingPanel(level, neighbor, facing)) {
                     IntPos ip = toIntPos(neighbor);
@@ -80,9 +80,10 @@ public final class LedPanelMultiblockManager {
             return;
         }
 
-        // Preserve existing URL & settings from the largest previously active controller in this cluster
         String bestUrl = UrlSanitizer.DEFAULT_URL;
         VideotronResolution bestRes = VideotronResolution.HD_1280x720;
+        VideotronBrightness bestBrightness = VideotronBrightness.VIVID;
+        LedPixelStyle bestPixelStyle = LedPixelStyle.SUBTLE;
         boolean bestPowered = true;
         int bestPrevArea = -1;
 
@@ -96,12 +97,13 @@ public final class LedPanelMultiblockManager {
                     bestPrevArea = score;
                     bestUrl = panel.getUrl();
                     bestRes = panel.getResolution();
+                    bestBrightness = panel.getBrightness();
+                    bestPixelStyle = panel.getPixelStyle();
                     bestPowered = panel.isPowered();
                 }
             }
         }
 
-        // Partition panels into clean non-overlapping rectangular Videotron screens
         List<SolvedScreen> screens = MultiblockSolver.partitionScreens(basis, found);
         for (SolvedScreen screen : screens) {
             BlockPos controllerBlockPos = toBlockPos(screen.controllerPos());
@@ -117,6 +119,8 @@ public final class LedPanelMultiblockManager {
                             screen.height(),
                             bestUrl,
                             bestRes,
+                            bestBrightness,
+                            bestPixelStyle,
                             bestPowered
                     );
                 }

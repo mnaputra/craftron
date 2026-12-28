@@ -17,13 +17,15 @@ public interface BrowserSurface extends AutoCloseable {
 
     void setPaused(boolean paused);
 
+    void setColorAdjust(float brightness, float contrast);
+
     /**
      * Future-ready spatial audio hook (Milestone 3): gain in [0..1], stereo pan in [-1..1].
      */
     void setAudioSpatial(float gain, float pan);
 
     /**
-     * Future-ready pointer & keyboard hooks (Milestone 2).
+     * Direct pointer & keyboard interaction hooks (Milestone 2).
      */
     void sendMouseMove(int x, int y);
 
@@ -33,7 +35,11 @@ public interface BrowserSurface extends AutoCloseable {
 
     void sendCharTyped(char character);
 
-    void sendKeyEvent(int keyCode, int scanCode, boolean down);
+    void sendKeyEvent(int glfwKeyCode, int glfwModifiers, boolean down);
+
+    boolean canGoBack();
+
+    boolean canGoForward();
 
     BrowserFrameBuffer frameBuffer();
 

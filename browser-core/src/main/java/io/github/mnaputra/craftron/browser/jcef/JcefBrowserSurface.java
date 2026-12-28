@@ -76,13 +76,17 @@ final class JcefBrowserSurface implements BrowserSurface {
     }
 
     @Override
+    public void setColorAdjust(float brightness, float contrast) {
+        frameBuffer.setColorAdjust(brightness, contrast);
+    }
+
+    @Override
     public void setAudioSpatial(float gain, float pan) {
         if (closed.get()) {
             return;
         }
         float clampedGain = Math.max(0f, Math.min(1f, gain));
         float clampedPan = Math.max(-1f, Math.min(1f, pan));
-        // Idempotent DOM media volume/panning bridge (expanded in Milestone 3)
         String js = String.format(
                 Locale.ROOT,
                 "(function(g,p){try{document.querySelectorAll('video,audio').forEach(function(el){el.volume=g;});}catch(e){}})(%.3f,%.3f);",
@@ -123,15 +127,29 @@ final class JcefBrowserSurface implements BrowserSurface {
     @Override
     public void sendCharTyped(char character) {
         if (!closed.get()) {
+            browser.setFocus(true);
             browser.dispatchCharTyped(character);
         }
     }
 
     @Override
-    public void sendKeyEvent(int keyCode, int scanCode, boolean down) {
+    public void sendKeyEvent(int glfwKeyCode, int glfwModifiers, boolean down) {
         if (!closed.get()) {
-            browser.dispatchKey(keyCode, down);
+            browser.setFocus(true);
+            int awtKey = io.github.mnaputra.craftron.browser.GlfwToAwtKeyMapper.toAwtKeyCode(glfwKeyCode);
+            int awtMods = io.github.mnaputra.craftron.browser.GlfwToAwtKeyMapper.toAwtModifiers(glfwModifiers);
+            browser.dispatchKey(awtKey, awtMods, down);
         }
+    }
+
+    @Override
+    public boolean canGoBack() {
+        return !closed.get() && browser.canGoBack();
+    }
+
+    @Override
+    public boolean canGoForward() {
+        return !closed.get() && browser.canGoForward();
     }
 
     @Override

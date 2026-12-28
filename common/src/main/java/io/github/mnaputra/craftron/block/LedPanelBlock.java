@@ -90,7 +90,13 @@ public class LedPanelBlock extends BaseEntityBlock {
         if (level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof LedPanelBlockEntity panel) {
-                CraftronClientHooks.openVideotronScreen(panel.getControllerPos());
+                boolean hitFrontFace = hitResult.getDirection() == state.getValue(FACING);
+                if (!player.isShiftKeyDown() && hitFrontFace) {
+                    // Direct click on the live webpage at the crosshair UV coordinate
+                    CraftronClientHooks.clickVideotronSurface(panel.getControllerPos(), hitResult.getLocation());
+                } else {
+                    CraftronClientHooks.openVideotronScreen(panel.getControllerPos());
+                }
             }
         }
         return InteractionResult.SUCCESS;
