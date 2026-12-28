@@ -1,0 +1,17 @@
+{
+  "itemGroup.craftron.main": "Craftron",
+  "block.craftron.led_panel": "LED Videotron Panel",
+  "item.craftron.led_panel": "LED Videotron Panel",
+  "screen.craftron.videotron.title": "Craftron Videotron Control",
+  "screen.craftron.videotron.url": "Web URL",
+  "screen.craftron.videotron.resolution": "Resolution",
+  "screen.craftron.videotron.power_on": "Power: ON",
+  "screen.craftron.videotron.power_off": "Power: OFF",
+  "screen.craftron.videotron.apply": "Apply & Sync",
+  "screen.craftron.videotron.reload": "Reload",
+  "screen.craftron.videotron.status": "Engine: %s | Size: %dx%d blocks",
+  "tooltip.craftron.led_panel": "Place adjacent panels on walls, floors, or ceilings to form a seamless Chromium Videotron.",
+  "message.craftron.jcef.downloading": "[Craftron] Downloading Chromium runtime (%d%%)...",
+  "message.craftron.jcef.ready": "[Craftron] Chromium runtime ready!",
+  "message.craftron.jcef.error": "[Craftron] Chromium runtime error: %s"
+}
