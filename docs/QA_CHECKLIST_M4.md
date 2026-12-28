@@ -6,6 +6,11 @@
 
 Bagian 1–4 butuh **dua pemain** (dua akun atau dua komputer) di server atau dunia LAN yang sama. Server dan semua klien harus memakai versi Craftron yang sama. Pemain **A** dan **B** berdiri di depan layar yang sama.
 
+**Cara uji di satu PC:**
+1. Klien A: buka dunia, `ESC` → **World Options...** → **LAN: ON** → **Apply Changes**.
+2. Klien B: jalankan game sekali lagi dengan **nama pemain lain**, lalu masuk lewat daftar LAN di menu **Multiplayer** (bukan Direct Connect). Pada `v0.4.0`, klien B harus memakai folder game yang berbeda; setelah perbaikan di bagian 8 boleh sama.
+3. Tekan `F3 + P` di kedua klien sampai "Pause on lost focus" mati. Jika tidak, video di jendela yang tidak aktif ikut berhenti.
+
 ---
 
 ## 1. Nonton Bareng
@@ -62,3 +67,8 @@ Ubah nilai, lalu restart server. Uji dengan pemain yang **bukan** operator.
 - [ ] Remote GUI dan layar preset tampil rapi (tidak ada tombol bertumpuk) pada GUI Scale yang biasa dipakai
 - [ ] Klien `v0.3.1` tidak bisa masuk ke server NeoForge `v0.4.0` (pesan versi tidak cocok)
 - [ ] Fabric **dan** NeoForge: tidak ada error Craftron baru di `logs/latest.log`, dan game tertutup dengan exit code `0`
+
+## 8. Dua Klien dari Satu Folder Game (perbaikan setelah `v0.4.0`)
+- [ ] Jalankan dua klien dari versi/folder game yang sama → layar di **kedua** klien menampilkan halaman, tidak macet di pola standby
+- [ ] Tutup keduanya, lalu buka satu klien → login situs yang dulu masih tersimpan
+- [ ] Akhiri paksa satu klien lewat Task Manager, lalu buka lagi → layar tampil normal
