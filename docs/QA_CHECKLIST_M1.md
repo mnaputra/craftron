@@ -1,0 +1,48 @@
+# QA Test Checklist — Milestone 1 (`v0.1.0+mc26.4.1`)
+
+**Target QA Environment:** Windows 10/11 (x64), Java 25, Minecraft `26.4.1` (Fabric & NeoForge)
+
+---
+
+## Pre-Flight Check
+- [ ] Minecraft `26.4.1` running on **Java 25**
+- [ ] Installed `craftron-fabric-0.1.0+mc26.4.1.jar` (with Fabric API `0.170.1+26.4.1`) **and/or** `craftron-neoforge-0.1.0+mc26.4.1.jar` (with NeoForge `26.4.1.5-beta+`)
+- [ ] Game boots cleanly to the Title Screen with no mod-loading errors in `logs/latest.log`
+
+---
+
+## Functional Test Cases
+
+### 1. Creative Tab, Item & Crafting
+- [ ] **Craftron** creative tab appears with the custom LED icon and contains **LED Videotron Panel**
+- [ ] Item renders properly in inventory and player hand (no missing purple/black texture)
+- [ ] Crafting recipe works in Survival crafting table (4 Iron Ingots + 4 Glass Panes + 1 Redstone + 1 Glowstone Dust → 4 LED Panels)
+
+### 2. First-Launch Chromium Auto-Download
+- [ ] Place a single LED Panel on a wall
+- [ ] Screen initially shows the dark LED grid with a blue progress bar while downloading JCEF binaries into `.minecraft/craftron/jcef-bundle/`
+- [ ] Once download finishes, `logs/latest.log` logs `[Chromium] READY — Chromium ready` and the screen automatically switches to `https://example.com`
+- [ ] Restarting Minecraft does **not** re-download the Chromium bundle (loads directly from cache)
+
+### 3. Multiblock Merging, Orientations & Splitting
+- [ ] Build a **3×2** wall facing **North** — image spans cleanly across all 6 blocks (not mirrored, not upside down)
+- [ ] Repeat on **South**, **East**, and **West** walls — verify orientation & readability on every side
+- [ ] Build a **4×2** screen on the **Floor (facing UP)** and on the **Ceiling (facing DOWN)** — verify seamless merge
+- [ ] Expand an existing 2×2 screen to 3×2 — verify existing URL is preserved
+- [ ] Break the center block of a 3×1 bar — verify it cleanly splits into two 1×1 screens without ghost textures
+
+### 4. Control GUI & Configuration Sync
+- [ ] Right-click any panel (including non-controller corner panels) to open **Craftron Videotron Control**
+- [ ] Change URL (e.g., `wikipedia.org` without `https://`) → click **Apply & Sync** → page navigates smoothly
+- [ ] Cycle **Resolution** preset (`640x360`, `1280x720`, `1920x1080`, etc.) → screen sharpness updates
+- [ ] Toggle **Power: OFF** → screen switches to powered-off dark LED matrix; toggle back **ON** → resumes cleanly
+- [ ] Save & exit world, then re-enter → URL, resolution, power state, and multiblock dimensions persist
+
+### 5. Lifecycle & Stability
+- [ ] Walk away / unload chunk or exit world → no crash in `logs/latest.log`
+- [ ] Close Minecraft completely → verify in Windows Task Manager that no zombie `jcef_helper.exe` processes remain running
+
+---
+
+## Reporting Bugs
+If you find any issue, open an issue using the **QA Bug Report** template (or paste `logs/latest.log` + screenshot directly in our chat) so it can be fixed before moving to Milestone 2!

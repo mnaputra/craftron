@@ -1,0 +1,43 @@
+name: QA Bug Report
+description: Report a bug or crash discovered during Minecraft QA testing
+title: "[QA Bug]: "
+labels: ["bug", "qa"]
+body:
+  - type: dropdown
+    id: loader
+    attributes:
+      label: Mod Loader
+      options:
+        - Fabric
+        - NeoForge
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "Craftron 0.1.0 | Minecraft 26.4.1 | Java 25 | Windows 11 x64"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Place 3x2 LED Panels on a wall
+        2. Right-click to open URL screen
+        3. Enter https://example.com
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Crash Report
+      description: Paste relevant lines from logs/latest.log or crash-reports/
+      render: text

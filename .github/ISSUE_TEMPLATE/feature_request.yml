@@ -1,0 +1,17 @@
+name: Feature Idea
+description: Propose a new Videotron / LED feature or improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Description
+      description: Describe the feature and how players should interact with it in-game.
+    validations:
+      required: true
+  - type: textarea
+    id: usecase
+    attributes:
+      label: Use Case
+      description: Example build or scenario where this shines.
