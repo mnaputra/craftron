@@ -38,6 +38,14 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
     private volatile boolean created;
     private volatile boolean closeRequested;
     private volatile boolean focused;
+    private volatile PageListener pageListener;
+
+    /** Receives what happens inside the page, on Chromium's threads. */
+    public interface PageListener {
+        void onAddressChange(String address);
+
+        void onPageMessage(String frameId, boolean mainFrame, String message);
+    }
 
     public CraftronOsrBrowser(
             CefClient client,
@@ -60,6 +68,14 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
             created = true;
             createBrowser(getClient(), 0L, getUrl(), true, false, null, getRequestContext());
         }
+    }
+
+    public void setPageListener(PageListener listener) {
+        this.pageListener = listener;
+    }
+
+    public PageListener pageListener() {
+        return pageListener;
     }
 
     /**
@@ -150,17 +166,24 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
             return;
         }
         for (String frameId : frameIds) {
-            CefFrame frame = getFrameByIdentifier(frameId);
-            if (frame == null) {
-                continue;
+            executeJavaScriptInFrame(frameId, code, sourceUrl);
+        }
+    }
+
+    public void executeJavaScriptInFrame(String frameId, String code, String sourceUrl) {
+        if (!isNativeReady()) {
+            return;
+        }
+        CefFrame frame = getFrameByIdentifier(frameId);
+        if (frame == null) {
+            return;
+        }
+        try {
+            if (frame.isValid()) {
+                frame.executeJavaScript(code, sourceUrl, 0);
             }
-            try {
-                if (frame.isValid()) {
-                    frame.executeJavaScript(code, sourceUrl, 0);
-                }
-            } finally {
-                frame.dispose();
-            }
+        } finally {
+            frame.dispose();
         }
     }
 

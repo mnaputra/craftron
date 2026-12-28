@@ -15,10 +15,17 @@ import io.github.mnaputra.craftron.browser.BrowserEngine;
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
 import io.github.mnaputra.craftron.browser.BrowserStatus;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
+import io.github.mnaputra.craftron.browser.PrivateNetworks;
 import io.github.mnaputra.craftron.browser.TestPatternRenderer;
-import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
+import io.github.mnaputra.craftron.config.NavigationRules;
+import io.github.mnaputra.craftron.network.NavigatePayload;
+import io.github.mnaputra.craftron.network.ReportPlaybackPayload;
+import io.github.mnaputra.craftron.network.ReportScrollPayload;
+import io.github.mnaputra.craftron.network.VideotronServer;
 import io.github.mnaputra.craftron.platform.CraftronServices;
+import io.github.mnaputra.craftron.sync.DisplaySync;
+import io.github.mnaputra.craftron.sync.PlaybackReport;
 import io.github.mnaputra.craftron.videotron.BrowserBudget;
 import io.github.mnaputra.craftron.videotron.DisplayActivity;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
@@ -33,6 +40,7 @@ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
@@ -42,6 +50,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,8 +77,11 @@ public final class VideotronClientManager {
     private volatile boolean engineStarted = false;
     private CraftronClientConfig config;
     private boolean sessionsPaused = false;
+    private volatile NavigationRules navigationRules = NavigationRules.DEFAULTS;
 
-    private VideotronClientManager() {}
+    private VideotronClientManager() {
+        engine.setNavigationFilter(this::mayNavigate);
+    }
 
     public static VideotronClientManager getInstance() {
         return INSTANCE;
@@ -77,6 +89,71 @@ public final class VideotronClientManager {
 
     public BrowserEngine engine() {
         return engine;
+    }
+
+    public void setNavigationRules(NavigationRules rules) {
+        navigationRules = rules;
+    }
+
+    /**
+     * Enforces the server's rules on what pages do by themselves, such as redirects. Called by Chromium.
+     */
+    private boolean mayNavigate(String url, boolean mainFrame) {
+        String scheme = url.substring(0, Math.max(0, url.indexOf(':'))).toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            return true;
+        }
+        NavigationRules rules = navigationRules;
+        NavigationRules.Verdict verdict = mainFrame ? rules.check(url) : rules.checkEmbedded(url);
+        if (verdict == NavigationRules.Verdict.ALLOWED) {
+            return true;
+        }
+        String host = PrivateNetworks.hostOf(url);
+        CraftronConstants.LOGGER.info("Blocked navigation to {}: {}", host, verdict);
+        if (mainFrame) {
+            showHint(Component.translatable(verdict.translationKey(), host == null ? "" : host));
+        }
+        return false;
+    }
+
+    private static void showHint(Component hint) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.player != null) {
+                mc.player.sendOverlayMessage(hint);
+            }
+        });
+    }
+
+    /** The local player clicked, typed, or used a navigation button. */
+    public void notePlayerAction(BlockPos controllerPos) {
+        DisplaySession session = sessions.get(controllerPos);
+        if (session != null && session.sync != null) {
+            session.sync.onPlayerAction(VideotronServer.now());
+        }
+    }
+
+    /** The local player turned the mouse wheel. */
+    public void notePlayerWheel(BlockPos controllerPos) {
+        DisplaySession session = sessions.get(controllerPos);
+        if (session != null && session.sync != null) {
+            session.sync.onPlayerWheel(VideotronServer.now());
+        }
+    }
+
+    /** Address of the page the local player sees on a screen. */
+    public String currentUrl(LedPanelBlockEntity controller) {
+        BrowserSurface surface = getSurface(controller.getBlockPos());
+        String url = surface == null ? null : surface.currentUrl();
+        return url == null || url.isBlank() ? controller.getUrl() : url;
+    }
+
+    /** The server did not allow where the local player went. */
+    public void returnToSharedPage(BlockPos controllerPos) {
+        DisplaySession session = sessions.get(controllerPos);
+        if (session != null && session.sync != null) {
+            session.sync.onRejected();
+        }
     }
 
     /**
@@ -152,6 +229,7 @@ public final class VideotronClientManager {
      *     <li>Grants live Chromium instances to the nearest screens within the configured budget.</li>
      *     <li>Adapts frame rate and spatial audio to the camera position.</li>
      *     <li>Suspends every page while the game is paused.</li>
+     *     <li>Synchronizes every page with the other players.</li>
      * </ul>
      */
     public void tickSessions() {
@@ -231,7 +309,24 @@ public final class VideotronClientManager {
         engine.shutdown();
     }
 
-    private static final class DisplaySession implements AutoCloseable {
+    private record SyncedBrowser(BrowserSurface surface) implements DisplaySync.Browser {
+        @Override
+        public void loadUrl(String url) {
+            surface.loadUrl(url);
+        }
+
+        @Override
+        public void applyMedia(boolean playing, double timeSeconds, double rate) {
+            surface.applyMedia(playing, timeSeconds, rate);
+        }
+
+        @Override
+        public void scrollTo(int x, int y) {
+            surface.scrollTo(x, y);
+        }
+    }
+
+    private static final class DisplaySession implements AutoCloseable, DisplaySync.Server {
         private final BlockPos pos;
         private final Identifier textureId;
         private final BrowserFrameBuffer fallbackBuffer = new BrowserFrameBuffer(256, 144);
@@ -241,10 +336,10 @@ public final class VideotronClientManager {
         private int texWidth = 0;
         private int texHeight = 0;
 
-        private String appliedUrl = "";
+        /** Lives as long as {@link #surface}. */
+        private DisplaySync sync;
         private VideotronResolution appliedRes = VideotronResolution.HD_1280x720;
         private VideotronBrightness appliedBrightness = VideotronBrightness.VIVID;
-        private String resumeUrl;
         private boolean live = false;
         private boolean showingLiveFrame = false;
         private int appliedReloadNonce = -1;
@@ -266,17 +361,14 @@ public final class VideotronClientManager {
 
         /**
          * Grants or revokes this display's Chromium instance. A revoked display keeps showing its last frame
-         * and reopens the page it was on once granted again.
+         * and reopens the shared page once granted again.
          */
         void setLive(boolean live) {
             this.live = live;
             if (!live && surface != null) {
                 CraftronConstants.LOGGER.info("Freezing Videotron at {}: nearer screens use the Chromium budget",
                         pos.toShortString());
-                String url = surface.currentUrl();
-                resumeUrl = UrlSanitizer.sanitize(url).equals(url) ? url : null;
-                surface.close();
-                surface = null;
+                closeSurface();
             }
         }
 
@@ -302,6 +394,9 @@ public final class VideotronClientManager {
                 return;
             }
 
+            surface.observePage();
+            sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
+
             surface.setFrameRate(activity.fps());
             surface.setPaused(activity.repaintPaused());
             surface.setMediaPaused(activity.mediaPaused());
@@ -323,7 +418,7 @@ public final class VideotronClientManager {
         void syncAndUpload(
                 BrowserEngine engine,
                 boolean gamePaused,
-                String targetUrl,
+                String sharedUrl,
                 VideotronResolution resolution,
                 VideotronBrightness brightness,
                 boolean powered,
@@ -335,27 +430,18 @@ public final class VideotronClientManager {
             if (live && powered && !gamePaused && status == BrowserStatus.READY) {
                 if (surface == null || surface.isClosed()) {
                     try {
-                        String startUrl = resumeUrl != null && targetUrl.equals(appliedUrl) ? resumeUrl : targetUrl;
                         CraftronConstants.LOGGER.info("Opening browser for Videotron at {}", pos.toShortString());
-                        surface = engine.createSurface(startUrl, resolution.width(), resolution.height());
+                        surface = engine.createSurface(sharedUrl, resolution.width(), resolution.height());
+                        sync = new DisplaySync(Minecraft.getInstance().player.getUUID(), new SyncedBrowser(surface), this);
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
-                        appliedUrl = targetUrl;
                         appliedRes = resolution;
                         appliedBrightness = brightness;
                         appliedReloadNonce = reloadNonce;
-                        resumeUrl = null;
                         lastUploadedGen = -1L;
                     } catch (Throwable t) {
                         CraftronConstants.LOGGER.error("Failed to create browser surface at {}", pos, t);
                     }
                 } else {
-                    if (!targetUrl.equals(appliedUrl)) {
-                        // Applying e.g. a new volume also stores the page the player browsed to; don't restart it
-                        if (!targetUrl.equals(UrlSanitizer.sanitize(surface.currentUrl()))) {
-                            surface.loadUrl(targetUrl);
-                        }
-                        appliedUrl = targetUrl;
-                    }
                     if (resolution != appliedRes) {
                         surface.resize(resolution.width(), resolution.height());
                         appliedRes = resolution;
@@ -366,6 +452,7 @@ public final class VideotronClientManager {
                     }
                     if (reloadNonce != appliedReloadNonce) {
                         surface.reload();
+                        sync.onReload();
                         appliedReloadNonce = reloadNonce;
                     }
                 }
@@ -469,13 +556,40 @@ public final class VideotronClientManager {
             texHeight = 0;
         }
 
-        @Override
-        public void close() {
+        private void closeSurface() {
             if (surface != null) {
                 surface.close();
                 surface = null;
+                sync = null;
             }
+        }
+
+        @Override
+        public void close() {
+            closeSurface();
             releaseGpuResources();
+        }
+
+        // --- DisplaySync.Server ---
+
+        @Override
+        public void navigate(int baseRevision, String url, boolean byPlayer) {
+            CraftronServices.PLATFORM.sendToServer(new NavigatePayload(pos, baseRevision, url, byPlayer));
+        }
+
+        @Override
+        public void reportPlayback(PlaybackReport report) {
+            CraftronServices.PLATFORM.sendToServer(new ReportPlaybackPayload(pos, report));
+        }
+
+        @Override
+        public void reportScroll(int revision, int x, int y) {
+            CraftronServices.PLATFORM.sendToServer(new ReportScrollPayload(pos, revision, x, y));
+        }
+
+        @Override
+        public void onPersonalPage() {
+            showHint(Component.translatable("message.craftron.personal_page"));
         }
     }
 }
