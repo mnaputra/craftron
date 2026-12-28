@@ -42,7 +42,7 @@ craftron/
 | :--- | :---: | :---: | :--- |
 | **M1 — Foundation & Live Videotron MVP** | `0.1.0` | **Completed** | 6-direction LED Panel (walls, floors, ceilings), automatic rectangular multiblock merging/splitting, JCEF auto-downloader, live Chromium rendering, URL/Resolution/Power GUI & sync |
 | **M2 — Direct Interaction, Remote & Performance** | `0.2.1` | **Completed** | Zero-loop direct GPU upload & dirty rects (smooth 1080p), full multiblock AABB anti-cull, unlit emissive brightness/contrast & LED dot-matrix pixel effect, crosshair hover/click/scroll, live Keyboard Mode & **Videotron Remote** item |
-| **M3 — Spatial Audio & Performance** | `0.3.0` | In Review | Distance falloff + directional stereo panning, per-screen volume & mute, distance FPS throttling, active Chromium instance budget |
+| **M3 — Spatial Audio & Performance** | `0.3.0` | **Released (QA Ready)** | Distance falloff + directional stereo panning, per-screen volume & mute, distance FPS throttling, active Chromium instance budget |
 | **M4 — Multiplayer & Redstone Control** | `0.4.0` | Planned | Server domain allow/deny lists, permissions, Redstone power switch & 1–15 analog preset selector |
 | **M5 — Curved & Corner Videotrons** | `0.5.0` | Planned | Concave/convex curved LED panels and 90° wrap-around corner Videotrons with seamless UV mapping |
 
