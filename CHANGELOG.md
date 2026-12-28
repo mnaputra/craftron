@@ -9,8 +9,27 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added (Milestone 4 — Shared Screens, Server Rules & Redstone)
+- **Watching together:** opening a link, Back/Forward, play, pause, seeking, playback speed, and scrolling on a screen now reach everyone looking at it, whether done in the world or in the Remote GUI. Only the result is shared, never clicks or key presses.
+- Players who join or come back later continue at the current position. Differences below 1.2 seconds are left alone.
+- **Ads stay with the player who sees them:** a YouTube ad neither stops nor moves the video for others, and the player catches up once it is over.
+- **Login pages stay private:** pages for signing in, and addresses carrying login tokens, are only shown to the player who opened them.
+- **Server rules** in `config/craftron-server.json`: `maxScreenWidth`, `maxScreenHeight`, `requireOpToEditUrl`, `allowGuestInteraction`, `blockPrivateNetworks`, `domainAllowlist`, `domainBlocklist`. The server checks every request, explains refusals in chat, and takes the player back to the shared page. Players' browsers also stop redirects to forbidden addresses.
+- **Redstone:** screens can ignore redstone (default), be turned on and off by it, or show one of 15 preset pages chosen by signal strength. Mode and presets are edited in the Remote GUI.
+- Milestone 4 QA checklist ([`docs/QA_CHECKLIST_M4.md`](docs/QA_CHECKLIST_M4.md)) and unit tests, including a simulation of several players with ads, buffering, and latency.
+
+### Changed
+- **Addresses in private networks (`localhost`, `127.0.0.1`, `192.168.x.x`, `*.local`, ...) are blocked by default**, also in singleplayer. Set `blockPrivateNetworks` to `false` to show pages from your own network.
+- Client and server must run the same Craftron version (NeoForge payload protocol bumped to version `4`).
+- **Apply & Sync** only changes the page if the URL was edited, so changing e.g. the volume no longer takes everyone back to an earlier page.
+- A screen reopened after freezing shows what the others are watching instead of the page this player last had open.
+
+### Fixed
+- Breaking the bottom-left panel of a screen no longer resets the URL, volume, and other settings of the remaining panels.
+- Addresses containing characters such as `|` or `{` are accepted instead of being replaced with the default page.
+- Text typed into the URL field survives resizing the game window.
+
 ### Planned
-- **Milestone 4 (`0.4.0`):** Mode A 2-way shared browser sync (URL, play/pause, timestamp, scroll + ad-desync isolation), `S2C` payload support, server domain/SSRF/permission controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 

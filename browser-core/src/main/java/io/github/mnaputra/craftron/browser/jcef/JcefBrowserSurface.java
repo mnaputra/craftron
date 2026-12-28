@@ -2,21 +2,31 @@ package io.github.mnaputra.craftron.browser.jcef;
 
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
+import io.github.mnaputra.craftron.browser.PageState;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import org.cef.browser.CraftronOsrBrowser;
 
 import java.awt.event.MouseEvent;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * {@link BrowserSurface} backed by a live {@link CraftronOsrBrowser} instance.
  */
-final class JcefBrowserSurface implements BrowserSurface {
+final class JcefBrowserSurface implements BrowserSurface, CraftronOsrBrowser.PageListener {
     /** Unchanged audio parameters are re-sent at this interval to reach new documents and media. */
     private static final long AUDIO_REFRESH_NANOS = 500_000_000L;
     private static final float AUDIO_EPSILON = 0.005f;
     private static final long MEDIA_PAUSE_REFRESH_NANOS = 1_000_000_000L;
+    private static final long OBSERVE_REFRESH_NANOS = 1_000_000_000L;
+    /** Documents report at least every two seconds; older reports belong to documents that are gone. */
+    private static final long REPORT_LIFETIME_NANOS = 5_000_000_000L;
+    private static final int MAX_REPORTING_FRAMES = 64;
+    private static final long RELOAD_TIMEOUT_NANOS = 15_000_000_000L;
 
     private final CraftronOsrBrowser browser;
     private final BrowserFrameBuffer frameBuffer;
@@ -31,6 +41,14 @@ final class JcefBrowserSurface implements BrowserSurface {
     private long audioSentNanos;
     private boolean mediaPaused;
     private long mediaPauseSentNanos;
+    private final Map<String, PageReport> reports = new ConcurrentHashMap<>();
+    /** Documents a reload is about to replace, which keep reporting until then. */
+    private volatile Set<Long> outgoingDocuments = Set.of();
+    private volatile long reloadNanos;
+    private volatile String address;
+    private volatile int scrollX;
+    private volatile int scrollY;
+    private volatile long observeSentNanos;
 
     JcefBrowserSurface(
             CraftronOsrBrowser browser,
@@ -42,6 +60,8 @@ final class JcefBrowserSurface implements BrowserSurface {
         this.browser = browser;
         this.frameBuffer = frameBuffer;
         this.lastRequestedUrl = initialUrl;
+        this.address = initialUrl;
+        this.observeSentNanos = System.nanoTime() - OBSERVE_REFRESH_NANOS;
         this.maxFps = maxFps;
         this.onClose = onClose;
         this.frameRate = maxFps;
@@ -60,6 +80,9 @@ final class JcefBrowserSurface implements BrowserSurface {
     @Override
     public void reload() {
         if (!closed.get()) {
+            outgoingDocuments = reports.values().stream().map(PageReport::document).collect(Collectors.toSet());
+            reloadNanos = System.nanoTime();
+            reports.clear();
             browser.reload();
         }
     }
@@ -217,6 +240,81 @@ final class JcefBrowserSurface implements BrowserSurface {
         }
         String live = browser.getURL();
         return (live == null || live.isBlank()) ? lastRequestedUrl : live;
+    }
+
+    @Override
+    public void onAddressChange(String newAddress) {
+        reports.clear(); // They describe the previous page
+        scrollX = 0;
+        scrollY = 0;
+        address = newAddress;
+        observeSentNanos = System.nanoTime() - OBSERVE_REFRESH_NANOS;
+    }
+
+    @Override
+    public void onPageMessage(String frameId, boolean mainFrame, String message) {
+        PageReport report = PageReport.parse(message, System.nanoTime());
+        if (report == null || reports.size() >= MAX_REPORTING_FRAMES && !reports.containsKey(frameId)) {
+            return;
+        }
+        if (outgoingDocuments.contains(report.document())
+                && report.observedNanos() - reloadNanos < RELOAD_TIMEOUT_NANOS) {
+            return;
+        }
+        reports.put(frameId, report);
+        if (mainFrame) {
+            scrollX = report.scrollX();
+            scrollY = report.scrollY();
+        }
+    }
+
+    /**
+     * @return the frame holding the main media of the page, or {@code null}
+     */
+    private Map.Entry<String, PageReport> mainMedia() {
+        long now = System.nanoTime();
+        Map.Entry<String, PageReport> best = null;
+        for (Map.Entry<String, PageReport> entry : reports.entrySet()) {
+            PageReport report = entry.getValue();
+            if (now - report.observedNanos() > REPORT_LIFETIME_NANOS) {
+                reports.remove(entry.getKey(), report);
+            } else if (report.media() != null && (best == null || report.mediaArea() > best.getValue().mediaArea())) {
+                best = entry;
+            }
+        }
+        return best;
+    }
+
+    @Override
+    public PageState pageState() {
+        Map.Entry<String, PageReport> main = mainMedia();
+        return new PageState(address, main == null ? null : main.getValue().media(), scrollX, scrollY);
+    }
+
+    @Override
+    public void observePage() {
+        long now = System.nanoTime();
+        if (closed.get() || !browser.isNativeReady() || now - observeSentNanos < OBSERVE_REFRESH_NANOS) {
+            return;
+        }
+        observeSentNanos = now;
+        browser.executeJavaScriptInAllFrames(PageSyncScript.INSTALL, "craftron://page-sync");
+    }
+
+    @Override
+    public void applyMedia(boolean playing, double timeSeconds, double rate) {
+        Map.Entry<String, PageReport> main = mainMedia();
+        if (!closed.get() && main != null) {
+            browser.executeJavaScriptInFrame(
+                    main.getKey(), PageSyncScript.applyMedia(playing, timeSeconds, rate), "craftron://page-sync");
+        }
+    }
+
+    @Override
+    public void scrollTo(int x, int y) {
+        if (!closed.get() && browser.isNativeReady()) {
+            browser.executeJavaScript(PageSyncScript.scrollTo(x, y), "craftron://page-sync", 0);
+        }
     }
 
     @Override

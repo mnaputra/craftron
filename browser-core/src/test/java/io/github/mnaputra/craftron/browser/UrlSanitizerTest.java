@@ -3,6 +3,7 @@ package io.github.mnaputra.craftron.browser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UrlSanitizerTest {
 
@@ -35,5 +36,37 @@ class UrlSanitizerTest {
     void handlesBlankAndNull() {
         assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize(null));
         assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize("   "));
+    }
+
+    @Test
+    void keepsAddressesBrowsersAcceptButJavaDoesNot() {
+        assertEquals("https://example.com/a%20b?fonts=a%7Cb&x=%7B1%7D&y=[2]&z=100%25#a%23b",
+                UrlSanitizer.sanitize("https://example.com/a b?fonts=a|b&x={1}&y=[2]&z=100%#a#b"));
+        assertEquals("https://example.com/%5B1%5D?q=%7C", UrlSanitizer.sanitize("https://example.com/[1]?q=%7C"));
+        assertEquals("https://my_site.example.com:8080/", UrlSanitizer.sanitize("https://my_site.example.com:8080/"));
+    }
+
+    @Test
+    void rejectsMalformedHosts() {
+        for (String url : new String[]{"https://", "https:///a", "https://a b.com/", "https://%31%32%37.0.0.1/",
+                "https://a|b.com/", "https://user@my_site.example/",
+                "https://example.com:port/"}) {
+            assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize(url), url);
+        }
+    }
+
+    @Test
+    void readsBackslashesLikeBrowsers() {
+        assertEquals("https://good.example/@127.0.0.1/", UrlSanitizer.sanitize("https://good.example\\@127.0.0.1/"));
+        assertEquals("https://127.0.0.1/@good.example", UrlSanitizer.sanitize("https://127.0.0.1\\@good.example"));
+    }
+
+    @Test
+    void neverExceedsTheLengthLimit() {
+        String url = "https://example.com/?q=" + "\u00e9".repeat(UrlSanitizer.MAX_URL_LENGTH - 30);
+        assertTrue(url.length() <= UrlSanitizer.MAX_URL_LENGTH);
+        assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize(url));
+        assertTrue(UrlSanitizer.sanitize("https://example.com/" + "a".repeat(10_000)).length()
+                <= UrlSanitizer.MAX_URL_LENGTH);
     }
 }

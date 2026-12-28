@@ -117,6 +117,7 @@ public final class VideotronInteractionManager {
         }
 
         HitUV uv = computeHitUV(controller, hitLocation);
+        VideotronClientManager.getInstance().notePlayerAction(controller.getBlockPos());
         surface.sendMouseMove(uv.pixelX(), uv.pixelY());
         surface.sendMouseButton(uv.pixelX(), uv.pixelY(), 0, true, 1);
         surface.sendMouseButton(uv.pixelX(), uv.pixelY(), 0, false, 1);
@@ -151,6 +152,7 @@ public final class VideotronInteractionManager {
         if (surface == null) {
             return false;
         }
+        VideotronClientManager.getInstance().notePlayerWheel(hover.controllerPos());
         surface.sendMouseWheel(hover.pixelX(), hover.pixelY(), verticalDelta);
         return true;
     }

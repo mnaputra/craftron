@@ -1,18 +1,15 @@
 package io.github.mnaputra.craftron.block;
 
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
-import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.config.CraftronServerConfig;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.SolvedScreen;
-import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
-import io.github.mnaputra.craftron.videotron.VideotronBrightness;
-import io.github.mnaputra.craftron.videotron.VideotronResolution;
+import io.github.mnaputra.craftron.videotron.RedstoneMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayDeque;
@@ -81,54 +78,35 @@ public final class LedPanelMultiblockManager {
             return;
         }
 
-        String bestUrl = UrlSanitizer.DEFAULT_URL;
-        VideotronResolution bestRes = VideotronResolution.HD_1280x720;
-        VideotronBrightness bestBrightness = VideotronBrightness.VIVID;
-        LedPixelStyle bestPixelStyle = LedPixelStyle.SUBTLE;
-        boolean bestPowered = true;
-        int bestVolumePercent = SpatialAudioCalculator.MAX_VOLUME_PERCENT;
-        boolean bestMuted = false;
-        int bestPrevArea = -1;
-
+        LedPanelBlockEntity best = null;
+        int bestScore = -1;
         for (IntPos ip : found) {
-            BlockEntity be = level.getBlockEntity(toBlockPos(ip));
-            if (be instanceof LedPanelBlockEntity panel && panel.isController()) {
+            if (level.getBlockEntity(toBlockPos(ip)) instanceof LedPanelBlockEntity panel && panel.isController()) {
                 int area = panel.getScreenWidth() * panel.getScreenHeight();
-                boolean hasCustomUrl = !UrlSanitizer.DEFAULT_URL.equals(panel.getUrl());
-                int score = area + (hasCustomUrl ? 1000 : 0);
-                if (score > bestPrevArea) {
-                    bestPrevArea = score;
-                    bestUrl = panel.getUrl();
-                    bestRes = panel.getResolution();
-                    bestBrightness = panel.getBrightness();
-                    bestPixelStyle = panel.getPixelStyle();
-                    bestPowered = panel.isPowered();
-                    bestVolumePercent = panel.getVolumePercent();
-                    bestMuted = panel.isMuted();
+                boolean customized = !UrlSanitizer.DEFAULT_URL.equals(panel.getUrl())
+                        || panel.getRedstoneMode() != RedstoneMode.IGNORE;
+                int score = area + (customized ? 1000 : 0);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = panel;
                 }
             }
         }
 
-        List<SolvedScreen> screens = MultiblockSolver.partitionScreens(basis, found);
+        CraftronServerConfig config = CraftronServerConfig.get();
+        List<SolvedScreen> screens = MultiblockSolver.partitionScreens(
+                basis, found, config.maxScreenWidth(), config.maxScreenHeight());
         for (SolvedScreen screen : screens) {
             BlockPos controllerBlockPos = toBlockPos(screen.controllerPos());
             for (IntPos member : screen.members()) {
                 BlockPos memberPos = toBlockPos(member);
-                BlockEntity be = level.getBlockEntity(memberPos);
-                if (be instanceof LedPanelBlockEntity panel) {
-                    boolean isCtrl = memberPos.equals(controllerBlockPos);
+                if (level.getBlockEntity(memberPos) instanceof LedPanelBlockEntity panel) {
                     panel.setMultiblockStructure(
                             controllerBlockPos,
-                            isCtrl,
+                            memberPos.equals(controllerBlockPos),
                             screen.width(),
                             screen.height(),
-                            bestUrl,
-                            bestRes,
-                            bestBrightness,
-                            bestPixelStyle,
-                            bestPowered,
-                            bestVolumePercent,
-                            bestMuted
+                            best
                     );
                 }
             }
