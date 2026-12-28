@@ -10,8 +10,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
+- **Milestone 4 (`0.4.0`):** Mode A 2-way shared browser sync (URL, play/pause, timestamp, scroll + ad-desync isolation), `S2C` payload support, server domain/SSRF/permission controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
+- **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
 ---
 
