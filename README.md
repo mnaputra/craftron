@@ -42,6 +42,9 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **Spatial Audio** | Volume fades with distance (silent past `audioRadius`) and pans left/right as you turn. Covers iframes too; non-CORS streams still fade by distance without panning. |
 | **Adaptive FPS & Browser Budget** | Scales repaint rate by distance (`30` / `15` / `5` / `1` FPS) and limits active Chromium tabs to the nearest screens (`8` by default). Far screens freeze on their last frame and reopen the same page when you walk back. |
 
+| **Watching Together** | Links, play/pause, seeking, speed, and scrolling reach everyone at the screen; late joiners catch up. Ads and login pages stay with the player who sees them. |
+| **Redstone Control** | Turn screens on and off with redstone, or pick one of 15 preset pages by signal strength. |
+
 ---
 
 ## Controls
@@ -96,6 +99,22 @@ Created at `.minecraft/config/craftron-client.json` (restart Minecraft after edi
 | `maxActiveBrowsers` | `8` | `1`–`32` | Max number of live Chromium tabs; extra screens pause on their last frame |
 | `maxRenderFps` | `30` | `5`–`30` | Frame rate cap of screens up to 1280x720 |
 | `maxRenderFpsHighRes` | `24` | `5`–`30` | Frame rate cap of screens above 1280x720 |
+
+### Server Config
+
+Created at `config/craftron-server.json` on the server, or in `.minecraft` for singleplayer and LAN worlds (restart after editing):
+
+| Key | Default | Description |
+| :--- | :---: | :--- |
+| `maxScreenWidth` | `24` | Maximum screen width in blocks (`1`–`24`); larger walls become several screens |
+| `maxScreenHeight` | `16` | Maximum screen height in blocks (`1`–`16`) |
+| `requireOpToEditUrl` | `false` | Only operators may change pages and presets |
+| `allowGuestInteraction` | `true` | Whether players who are not operators may control screens at all |
+| `blockPrivateNetworks` | `true` | Blocks `localhost`, `127.0.0.1`, LAN addresses, and local names |
+| `domainAllowlist` | `[]` | If not empty, only these domains and their subdomains can be opened |
+| `domainBlocklist` | `[]` | These domains and their subdomains can never be opened |
+
+Rules look at addresses, not at what they resolve to: a public domain pointing at a private IP is not detected.
 
 ---
 

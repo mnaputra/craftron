@@ -42,6 +42,9 @@ Banyak mod browser di Minecraft berhenti terurus setiap kali versi game naik kar
 | **Audio Spasial** | Suara mengecil seiring jarak (senyap melewati `audioRadius`) dan berpindah kiri/kanan sesuai arah hadap pemain. Mendukung iframe; stream lintas-origin tanpa CORS tetap mengecil sesuai jarak tanpa panning stereo. |
 | **FPS Adaptif & Batas Browser** | Kecepatan render otomatis turun mengikuti jarak (`30` / `15` / `5` / `1` FPS) dan jumlah tab Chromium aktif dibatasi untuk layar terdekat saja (default `8`). Layar yang jauh membeku di frame terakhir dan membuka halaman yang sama lagi saat didekati. |
 
+| **Nonton Bareng** | Tautan, play/pause, seek, kecepatan, dan scroll sampai ke semua orang di depan layar; yang datang belakangan langsung menyusul. Iklan dan halaman login tetap hanya di pemain yang melihatnya. |
+| **Kontrol Redstone** | Nyalakan dan matikan layar dengan redstone, atau pilih satu dari 15 halaman preset lewat kekuatan sinyal. |
+
 ---
 
 ## Kontrol
@@ -96,6 +99,22 @@ File dibuat otomatis di `.minecraft/config/craftron-client.json` (restart game s
 | `maxActiveBrowsers` | `8` | `1`–`32` | Jumlah maksimal layar dengan Chromium aktif; selebihnya membeku di frame terakhir |
 | `maxRenderFps` | `30` | `5`–`30` | Batas FPS layar hingga 1280x720 |
 | `maxRenderFpsHighRes` | `24` | `5`–`30` | Batas FPS layar di atas 1280x720 |
+
+### Pengaturan Server
+
+File dibuat otomatis di `config/craftron-server.json` pada server, atau di `.minecraft` untuk dunia singleplayer dan LAN (restart setelah diubah):
+
+| Kunci | Default | Fungsi |
+| :--- | :---: | :--- |
+| `maxScreenWidth` | `24` | Lebar layar maksimal dalam blok (`1`–`24`); dinding yang lebih besar menjadi beberapa layar |
+| `maxScreenHeight` | `16` | Tinggi layar maksimal dalam blok (`1`–`16`) |
+| `requireOpToEditUrl` | `false` | Hanya operator yang boleh mengganti halaman dan preset |
+| `allowGuestInteraction` | `true` | Apakah pemain yang bukan operator boleh mengendalikan layar |
+| `blockPrivateNetworks` | `true` | Memblokir `localhost`, `127.0.0.1`, alamat LAN, dan nama lokal |
+| `domainAllowlist` | `[]` | Jika diisi, hanya domain ini dan subdomainnya yang bisa dibuka |
+| `domainBlocklist` | `[]` | Domain ini dan subdomainnya tidak pernah bisa dibuka |
+
+Aturan memeriksa alamatnya, bukan hasil DNS-nya: domain publik yang mengarah ke IP privat tidak terdeteksi.
 
 ---
 
