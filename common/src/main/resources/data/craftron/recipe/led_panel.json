@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IGI",
+    "GRG",
+    "IDI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane",
+    "R": "minecraft:redstone",
+    "D": "minecraft:glowstone_dust"
+  },
+  "result": {
+    "id": "craftron:led_panel",
+    "count": 4
+  }
+}

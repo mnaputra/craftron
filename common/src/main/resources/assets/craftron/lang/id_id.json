@@ -1,0 +1,17 @@
+{
+  "itemGroup.craftron.main": "Craftron",
+  "block.craftron.led_panel": "Panel LED Videotron",
+  "item.craftron.led_panel": "Panel LED Videotron",
+  "screen.craftron.videotron.title": "Kontrol Videotron Craftron",
+  "screen.craftron.videotron.url": "URL Web",
+  "screen.craftron.videotron.resolution": "Resolusi",
+  "screen.craftron.videotron.power_on": "Daya: NYALA",
+  "screen.craftron.videotron.power_off": "Daya: MATI",
+  "screen.craftron.videotron.apply": "Terapkan & Sinkron",
+  "screen.craftron.videotron.reload": "Muat Ulang",
+  "screen.craftron.videotron.status": "Engine: %s | Ukuran: %dx%d blok",
+  "tooltip.craftron.led_panel": "Susun panel bersebelahan di dinding, lantai, atau plafon untuk membentuk Videotron Chromium.",
+  "message.craftron.jcef.downloading": "[Craftron] Mengunduh runtime Chromium (%d%%)...",
+  "message.craftron.jcef.ready": "[Craftron] Runtime Chromium siap digunakan!",
+  "message.craftron.jcef.error": "[Craftron] Gagal memuat runtime Chromium: %s"
+}

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "craftron:block/led_panel_side",
+    "north": "craftron:block/led_panel_front",
+    "south": "craftron:block/led_panel_back",
+    "east": "craftron:block/led_panel_side",
+    "west": "craftron:block/led_panel_side",
+    "up": "craftron:block/led_panel_side",
+    "down": "craftron:block/led_panel_side"
+  }
+}
