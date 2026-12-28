@@ -2,7 +2,7 @@
 
 **Target QA Environment:** Windows 10/11 (x64), Java 25, Minecraft `26.4.1` (Fabric & NeoForge)
 
-**Status QA:** Disetujui oleh Naufal (Product Owner & QA Lead) berdasarkan build uji perbaikan browser ganda setelah `v0.3.0` (commit `004a3e2`).
+**Status QA:** Disetujui oleh Naufal (Product Owner & QA Lead) berdasarkan build uji perbaikan browser ganda setelah `v0.3.0` (commit `004a3e2`). Bagian 7 disetujui terpisah untuk perubahan yang dirilis di `v0.3.1`.
 
 Gunakan headphone/speaker stereo. Untuk uji audio, putar video YouTube di Videotron.
 
@@ -45,14 +45,14 @@ Gunakan headphone/speaker stereo. Untuk uji audio, putar video YouTube di Videot
 - [x] Hancurkan layar, keluar-masuk world, dan pindah dimensi saat video berjalan → suara lama langsung berhenti
 - [x] Klik dan ketik di layar → tidak ada `Exception in thread "AWT-EventQueue-0"` di log
 
-## 7. Performa Menu Pause & Resolusi (setelah `v0.3.0`, **belum diuji**)
-- [ ] Putar video YouTube di dekat layar, tekan `ESC` → menu langsung terbuka tanpa lag; video dan suaranya berhenti
-- [ ] Kembali ke game → video lanjut sendiri dari posisi terakhir dan suara tetap mengikuti jarak
-- [ ] Jeda video lewat player YouTube, buka lalu tutup `ESC` → video tetap terjeda
-- [ ] Ulangi uji `ESC` di server multiplayer atau dunia LAN → hasilnya sama
-- [ ] Buka chat, inventory, dan Remote GUI saat video berjalan → video **tidak** berhenti
-- [ ] Scroll di dalam inventory/chat saat crosshair mengarah ke layar → halaman web tidak ikut bergulir
-- [ ] Layar `1920x1080` memutar video → FPS game lebih stabil daripada `v0.3.0`; tidak ada bagian gambar yang rusak atau tertinggal
-- [ ] Ganti resolusi bolak-balik beberapa kali → gambar kembali normal tanpa patah-patah berkepanjangan
-- [ ] Ganti Brightness lewat **Apply & Sync** di halaman statis → seluruh layar langsung berubah
-- [ ] Ubah `maxRenderFpsHighRes` menjadi `10` di `craftron-client.json`, lalu restart → video `1920x1080` terlihat lebih patah-patah
+## 7. Performa Menu Pause & Resolusi (`v0.3.1`)
+- [x] Putar video YouTube di dekat layar, tekan `ESC` → menu langsung terbuka tanpa lag; video dan suaranya berhenti
+- [x] Kembali ke game → video lanjut sendiri dari posisi terakhir dan suara tetap mengikuti jarak
+- [x] Jeda video lewat player YouTube, buka lalu tutup `ESC` → video tetap terjeda
+- [x] Ulangi uji `ESC` di server multiplayer atau dunia LAN → hasilnya sama
+- [x] Buka chat, inventory, dan Remote GUI saat video berjalan → video **tidak** berhenti
+- [x] Scroll di dalam inventory/chat saat crosshair mengarah ke layar → halaman web tidak ikut bergulir
+- [x] Layar `1920x1080` memutar video → FPS game lebih stabil daripada `v0.3.0`; tidak ada bagian gambar yang rusak atau tertinggal
+- [x] Ganti resolusi bolak-balik beberapa kali → gambar kembali normal tanpa patah-patah berkepanjangan
+- [x] Ganti Brightness lewat **Apply & Sync** di halaman statis → seluruh layar langsung berubah
+- [x] Ubah `maxRenderFpsHighRes` menjadi `10` di `craftron-client.json`, lalu restart → video `1920x1080` terlihat lebih patah-patah
