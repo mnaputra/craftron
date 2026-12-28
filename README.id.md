@@ -62,7 +62,7 @@ Banyak mod browser di Minecraft berhenti terurus setiap kali versi game naik kar
 | :--- | :---: | :---: | :--- |
 | **M1: Videotron MVP** | `0.1.0` | Selesai | Panel multiblock 6 arah, pengunduh JCEF otomatis, GUI URL/resolusi/daya & sinkronisasi |
 | **M2: Interaksi & Remote** | `0.2.1` | Selesai | Upload GPU langsung + dirty rect, anti-culling multiblock, LUT kecerahan, grid LED halus, klik/scroll raycast, Mode Ketik, item Remote |
-| **M3: Audio Spasial & Budget** | `0.3.0` | Dirilis | Redaman jarak & stereo pan, volume/mute per layar, FPS adaptif, batas instance Chromium aktif |
+| **M3: Audio Spasial & Budget** | `0.3.1` | Dirilis | Redaman jarak & stereo pan, volume/mute per layar, FPS adaptif, batas Chromium aktif, jeda menu pause & pixel pipeline double-buffered |
 | **M4: Multiplayer & Redstone** | `0.4.0` | Rencana | Daftar izinkan/blokir domain server, hak akses, sakelar daya Redstone & pemilih preset sinyal 1–15 |
 | **M5: Layar Lengkung & Sudut** | `0.5.0` | Rencana | Panel LED lengkung cekung/cembung dan layar sudut 90° dengan pemetaan UV menyambung |
 
