@@ -140,6 +140,10 @@ craftron/
 11. **Detecting the Pause Menu:**
    - `Minecraft.isPaused()` stays `false` in multiplayer and LAN worlds. Also check `Minecraft.gui.isPausing()` (there is no `Minecraft.screen`; use `gui.screen()`).
    - `BrowserSurface.setPaused(true)` only slows repainting. Pages stay "visible" and keep decoding video until `setMediaPaused(true)`.
+12. **Verified JCEF `152.0.6` & Networking Limits (For M4 / M6):**
+   - `CefAudioHandler` / `GetAudioHandler` does **not** exist in `me.friwi:jcef-api:152.0.6` or its native `libjcef`. Do not add `--enable-media-stream` (exposes host system audio to all sites). Use WebAudio / `captureStream` in JS (non-CORS cross-origin media cannot be captured).
+   - Minecraft `26.4.1` currently registers only **C2S** (`UpdateVideotronPayload`); `fabric` (`clientboundPlay()`) and `neoforge` (`playToClient(...)`) do not register **S2C** custom payloads yet. Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
+   - `UrlSanitizer` currently permits `127.0.0.1` and private LAN IPs — server configs/guards must enforce SSRF protection (`blockPrivateNetworks`).
 
 ---
 
@@ -158,31 +162,34 @@ craftron/
 3. **Unit Tests Required:**
    - Pure-math `SpatialAudioCalculator` + JUnit 5 tests verifying distance falloff, mute outside range, and left/center/right stereo pan sign across player yaw angles.
 
-### Milestone 4 (`v0.4.0`) — 2-Way Shared Multiplayer Browser, Permissions & Redstone Control (Next Up)
+### Milestone 4 (`v0.4.0`) — Mode A Multiplayer Sync, Permissions & Redstone Control (Next Up)
 **Target Branch:** `feat/m4-multiplayer-redstone` (branched from `develop`)
 
-1. **True 2-Way Shared Multiplayer Browser ("1 Browser Viewed & Controlled Together"):**
-   - Dedicated Minecraft servers have no GPU/desktop window and Netty cannot stream 250 MB/s raw 1080p bitmaps. Instead, **the server acts as the authoritative shared-session coordinator** so Player 1 and Player 2 always see and control the **same** browser state in both directions:
-   - **A. Bidirectional URL & Navigation Sync:**
-     - Whenever *any* player triggers a navigation change inside Chromium (clicking a YouTube video/link in-world, SPA route change, Back/Forward/Reload, or submitting a search), attach `CefDisplayHandlerAdapter.onAddressChange` (plus `BrowserSurface` navigation listener) so the acting client notifies the server (`SyncVideotronStatePayload` C2S).
-     - Server validates permissions/domain rules, updates `LedPanelBlockEntity.url` and increments a monotonic `stateRevision`, and broadcasts to **all tracking clients (`S2C`)** so Player 2 navigates to the exact same YouTube video immediately — not only when using the Remote GUI.
-     - If a client navigates to a disallowed domain, the server rejects it and pushes the authoritative URL back.
-   - **B. Bidirectional Input, Scroll & Typing Relay (`VideotronInputPayload`):**
-     - Clicking at `(u, v)`, scrolling (`deltaY`), or typing (`VideotronKeyboardScreen`) sends a compact `VideotronInputPayload` (C2S) -> server verifies reach & permissions -> relays (`S2C`) to **other** nearby clients watching that screen (excluding `actorUuid` so the sender never double-executes), while `stateRevision` / suppression timers prevent echo loops.
-   - **C. Media Timestamp, Play/Pause & Scroll Sync (`MediaSyncScript` + Late-Joiner Catch-Up):**
-     - Use JCEF `CefMessageRouter` (or lightweight JS bridge) to report `<video>`/`<audio>` `paused`, `currentTime`, and `window.scrollX/scrollY` on play/pause/seek/scroll + ~1–2s heartbeat from the active/nearest interacting client (`actor`) -> server stores canonical `(mediaPlaying, mediaTimeSec, mediaUpdatedEpochMs, scrollX, scrollY, stateRevision)` and syncs to all other watching clients (`S2C`).
-     - Receiving clients adjust scroll (`scrollTo`), play/pause, and only seek if drift `|localTime - expectedServerTime| > 1.2s` (accounting for elapsed time since `mediaUpdatedEpochMs`) so playback stays smooth without stutter.
-     - **Late-joiner / chunk-reload catch-up:** When Player 2 walks into range or joins mid-video, `LedPanelBlockEntity` immediately opens the exact URL and seeks to the live extrapolated timestamp.
+1. **Mode A: Outcome-Based 2-Way Shared Browser Sync (NO Raw Click / Keystroke Relay):**
+   - **Never forward raw `(u, v)` clicks or keystrokes across client browsers in Mode A:** ads, recommendations, layouts, and logged-in Google/YouTube sessions differ per player, so replaying one player's click on another player's browser can press wrong links or act inside someone else's account.
+   - Instead, synchronize **state outcomes** 2-way with the Minecraft server as authoritative coordinator:
+   - **A. Bidirectional URL & Navigation Sync (`CefDisplayHandlerAdapter.onAddressChange`):**
+     - Whenever any player causes Chromium to navigate (clicking a YouTube video/link in-world, SPA route change, Back/Forward/Reload, or search), the acting client notifies the server (`C2S` payload).
+     - Server validates permissions & domain rules, updates `LedPanelBlockEntity.url` with monotonic `stateRevision`, and broadcasts `S2C` to all tracking clients (with anti-echo suppression so servers/clients never loop).
+     - Rejected URLs revert the sender's browser back to the authoritative server URL and notify the player.
+   - **B. Media Playback, Timestamp, Scroll & Late-Joiner Sync (`MediaSyncScript` + `CefMessageRouter`):**
+     - Use JCEF `CefMessageRouter` (`window.cefQuery`) + `MediaSyncScript` to report `<video>`/`<audio>` `paused`, `currentTime`, and `window.scrollX/scrollY` on play/pause/seek/scroll plus a ~1–2s heartbeat from the active/interacting client.
+     - Server stores canonical `(mediaPlaying, mediaTimeSec, mediaUpdatedEpochMs, scrollX, scrollY, stateRevision)` and broadcasts `S2C` to other watching clients.
+     - Receiving clients match scroll, play/pause, and seek only when drift `|localTime - expectedServerTime| > 1.2s` (extrapolated by elapsed server time). Late-joiners / chunk-reloads automatically catch up to the live URL and timestamp.
+   - **C. Ad-Desync Isolation:**
+     - When YouTube is playing an ad (`.ad-showing` / `.ad-interrupting`), do **not** report `currentTime` or `paused` to the server. Once the ad finishes, immediately seek the local video forward to the server's `expectedTime`.
+   - **D. S2C Payload Registration (`fabric` + `neoforge` + `IPlatformHelper`):**
+     - Register `S2C` custom payloads on both Fabric (`PayloadTypeRegistry.clientboundPlay()`) and NeoForge (`registrar.playToClient(...)`) and add `sendToTracking` / `sendToPlayer` helpers in `IPlatformHelper` (bump NeoForge protocol version).
 2. **Redstone Integration (`LedPanelBlock` + `LedPanelBlockEntity`):**
    - Add `RedstoneMode` enum (`IGNORE`, `POWER_SWITCH`, `PRESET_SELECTOR`).
    - `POWER_SWITCH`: high Redstone signal across any panel in the multiblock turns Videotron ON; low turns it OFF.
    - `PRESET_SELECTOR`: analog Redstone signal strength `1..15` loads saved URL preset `#1..#15` (`0` = powered off or home URL), debounced so steady signals never spam reloads.
    - Add preset list editor UI + `RedstoneMode` selector inside `VideotronControlScreen` and sync via server packet.
-3. **Server Security & Permissions Config (`config/craftron-server.json`):**
-   - Configurable `maxScreenWidth`, `maxScreenHeight`, `requireOpToEditUrl`, `allowGuestInteraction` (whether non-OP players may click/scroll/type in-world), `domainAllowlist`, `domainBlocklist`.
-   - Enforce all domain, permission, and multiblock dimension checks server-side (`UpdateVideotronPayload`, `SyncVideotronStatePayload`, `VideotronInputPayload`, `LedPanelMultiblockManager`) with clear feedback messages on rejection.
+3. **Server Security, Permissions & SSRF Guard (`config/craftron-server.json`):**
+   - Configurable `maxScreenWidth` (24), `maxScreenHeight` (16), `requireOpToEditUrl` (false), `allowGuestInteraction` (true), `blockPrivateNetworks` (true — blocks `localhost`, `127.0.0.1`, RFC1918 LAN IPs, and link-local addresses in URL validation), `domainAllowlist`, `domainBlocklist`.
+   - Enforce all domain, SSRF, permission, and multiblock dimension checks server-side across all C2S handlers and `LedPanelMultiblockManager`.
 4. **Unit Tests Required:**
-   - Pure-Java JUnit 5 coverage for `SyncConflictResolver` / monotonic `stateRevision` & drift calculation (`expectedTime`), `CraftronServerConfig` domain matching, and `RedstoneMode` signal `0..15` mapping.
+   - Pure-Java JUnit 5 tests for `SyncConflictResolver` (`stateRevision`, anti-echo, timestamp drift math, ad-isolation rules), `CraftronServerConfig` (domain matching + SSRF private-network blocking), and `RedstoneMode` `0..15` preset mapping.
 
 ### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons
 **Target Branch:** `feat/m5-curved-corner` (branched from `develop`)
@@ -190,6 +197,16 @@ craftron/
 1. **Curved & Corner LED Panels:**
    - Introduce `craftron:curved_led_panel` (inner/outer 90° corner or multi-segment arc) and path-based strip topology solver (`CurvedMultiblockSolver`) generalizing `MultiblockSolver` from planar `(u, v)` grids to continuous horizontal strip paths `(s, v)` with arc-length UV parameterization `u = s / totalArcLength`.
    - Update `LedPanelBlockEntityRenderer` to emit one quad strip per column segment along the curve/corner with seamless UV continuity, and update `VideotronRaycast` to project hits on curved/corner faces accurately.
+
+### Milestone 6 (`v0.6.0`, After Standalone 720p WebCodecs+Audio Spike) — Mode B: Optional Host-Streamed Single Browser
+**Target Branch:** `feat/m6-host-stream` (branched from `develop`)
+
+1. **Pre-requisite Spike (No Release):** Benchmark whole-page 720p encoding (`onPaint` -> WebCodecs VP8/Opus via hidden Chromium surface) + WebAudio `captureStream` on Windows laptop; proceed only if extra CPU < 1 core and end-to-end latency < 1s.
+2. **Host-Player + Server Relay Architecture (Server-Owner Opt-In):**
+   - Second `BrowserSurface` implementation that streams encoded VP8/Opus over a **dedicated secondary TCP port** (token-authenticated via Minecraft handshake, dropping stale frames on queue congestion — never blocking Minecraft's main Netty TCP channel).
+   - Host session must use a blank shared profile (never the host's personal Google profile) and is **exempt** from `v0.3.1` ESC-pause and chunk-unload shutdown while actively hosting.
+   - Mode B is **built on top of Mode A**: when the host disconnects or degrades below fallback threshold, the server selects a new host (handing over Mode A URL/timestamp/scroll) or falls back cleanly to Mode A. Raw `(u, v)` click/key relay is enabled **only** in Mode B because only one browser exists.
+   - Future extension after M6: optional standalone headless Companion Server JAR built from `browser-core` (Linux requires Xvfb; keep `blockPrivateNetworks` enforced).
 
 ---
 
