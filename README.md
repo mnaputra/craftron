@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="common/src/main/resources/assets/craftron/icon.png" alt="Craftron Logo" width="160" height="160" />
+<img src="common/src/main/resources/assets/craftron/icon.png" alt="Craftron Logo" width="152" height="152" />
 
 # Craftron
 
-**Modern Chromium-Powered LED & Videotron Cinema Displays for Minecraft: Java Edition**
+Chromium-powered LED & Videotron multiblock displays for Minecraft: Java Edition.
 
 [![Build & Test](https://github.com/mnaputra/craftron/actions/workflows/build.yml/badge.svg)](https://github.com/mnaputra/craftron/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/tag/mnaputra/craftron?label=version&sort=semver&color=0284c7)](https://github.com/mnaputra/craftron/tags)
@@ -13,97 +13,123 @@
 [![Java](https://img.shields.io/badge/Java-25-0369a1)](https://adoptium.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1d4ed8)](LICENSE)
 
-*Turn any wall, floor, or ceiling into a bright, interactive Chromium cinema & LED Videotron — engineered with a clean, decoupled architecture to stay up to date with modern and future Minecraft releases.*
+**English** · [Bahasa Indonesia](README.id.md)
 
-[Overview](#overview) • [Features & Roadmap](#features--roadmap) • [Installation](#installation) • [Building](#building-from-source) • [Credits](#credits)
+[Features](#features) · [Controls](#controls) · [Roadmap](#roadmap) · [Installation](#installation) · [Architecture](#architecture--building) · [Credits](#credits)
 
 </div>
 
 ---
 
-## Overview
+## Why Craftron
 
-Existing Chromium-in-Minecraft mods have historically lagged behind new Minecraft releases because browser internals, multiblock logic, and rendering glue were tightly coupled. **Craftron** solves this with a strict **4-module architecture**:
+Most web-display mods for Minecraft fall behind when Mojang ships new versions because browser code, rendering, and mod-loader glue are tangled together. Craftron keeps them separate so updating Minecraft or Chromium does not mean rewriting the mod.
 
-```text
-craftron/
-├── browser-core/   # Pure Java 25 — Chromium OSR via JCEF (jcefmaven 152+), ZERO Minecraft imports
-├── common/         # Loader-agnostic Minecraft 26.4.1 mod core (blocks, multiblock solver, GUI, RenderPearl GPU upload)
-├── fabric/         # Thin Fabric Loader + Fabric API adapter
-└── neoforge/       # Thin NeoForge adapter
-```
-
-### Why This Architecture Stays Up to Date
-- **Zero JOGL / Swing dependency:** Custom headless off-screen rendering (`CraftronOsrBrowser`) copies BGRA frames directly into a thread-safe `BrowserFrameBuffer` and uploads them via Minecraft 26.4's modern `RenderPearl` GPU texture pipeline.
-- **One-line Chromium upgrades:** Bumping `jcefmaven_version` in `gradle.properties` updates Chromium without touching Minecraft code.
-- **Fast Minecraft version ports:** Over 90% of mod logic lives in `common` and `browser-core`; loader adapters stay tiny and isolated.
+- **No JOGL or Swing:** Off-screen Chromium frames go directly from JCEF into a Java buffer and onto Minecraft `26.4.1` textures via `CommandEncoder.writeToTexture`.
+- **One-line Chromium bumps:** Updating `jcefmaven_version` in [gradle.properties](gradle.properties) updates the browser engine without touching Minecraft code.
+- **Shared core:** Over 90% of the code sits in `browser-core` and `common`, leaving `fabric` and `neoforge` as thin adapters.
 
 ---
 
-## Features & Roadmap
+## Features
 
-| Milestone | SemVer | Status | Highlights |
+| Feature | Details |
+| :--- | :--- |
+| **6-Way Multiblock Panels** | Place `craftron:led_panel` on walls (N/S/E/W), floors, or ceilings. Adjacent panels facing the same direction merge into one screen automatically. |
+| **Live Chromium Rendering** | Runs real web pages and videos via JCEF `152.0.6` (`640x360`, `1280x720`, `1920x1080`, `1024x1024`, `1680x720`) with unlit rendering, 4 brightness presets, and an optional SMD LED pixel grid. |
+| **Direct World Interaction** | Aim at the screen for a live cursor dot, right-click empty-handed to click links or video controls, and scroll pages directly in-world. |
+| **Videotron Remote & Typing** | Craft `craftron:videotron_remote` to configure screens from up to 24 blocks away (Back, Forward, Reload, Home, URL, Resolution, Brightness, LED Grid, Volume, Mute, Power) or open unblurred Keyboard Mode to type live. |
+| **Spatial Audio** | Volume fades with distance (silent past `audioRadius`) and pans left/right as you turn. Covers iframes too; non-CORS streams still fade by distance without panning. |
+| **Adaptive FPS & Browser Budget** | Scales repaint rate by distance (`30` / `15` / `5` / `1` FPS) and limits active Chromium tabs to the nearest screens (`8` by default). Far screens freeze on their last frame and reopen the same page when you walk back. |
+
+---
+
+## Controls
+
+| Action | Input |
+| :--- | :--- |
+| Click on the webpage | **Right-click** the front screen face (empty hand) |
+| Open Remote GUI (up close) | **Shift + Right-click** a panel (empty hand) |
+| Open Remote GUI (up to 24 blocks) | **Right-click** while holding **Videotron Remote** |
+| Scroll the webpage | **Scroll wheel** while holding **Videotron Remote** (or **Shift + Scroll**) |
+| Live Keyboard Mode | **Shift + Right-click** with **Videotron Remote**, or click **Type** in Remote GUI (`ESC` to exit) |
+
+---
+
+## Roadmap
+
+| Milestone | Version | Status | Scope |
 | :--- | :---: | :---: | :--- |
-| **M1 — Foundation & Live Videotron MVP** | `0.1.0` | **Completed** | 6-direction LED Panel (walls, floors, ceilings), automatic rectangular multiblock merging/splitting, JCEF auto-downloader, live Chromium rendering, URL/Resolution/Power GUI & sync |
-| **M2 — Direct Interaction, Remote & Performance** | `0.2.1` | **Completed** | Zero-loop direct GPU upload & dirty rects (smooth 1080p), full multiblock AABB anti-cull, unlit emissive brightness/contrast & LED dot-matrix pixel effect, crosshair hover/click/scroll, live Keyboard Mode & **Videotron Remote** item |
-| **M3 — Spatial Audio & Performance** | `0.3.0` | **Released (QA Ready)** | Distance falloff + directional stereo panning, per-screen volume & mute, distance FPS throttling, active Chromium instance budget |
-| **M4 — Multiplayer & Redstone Control** | `0.4.0` | Planned | Server domain allow/deny lists, permissions, Redstone power switch & 1–15 analog preset selector |
-| **M5 — Curved & Corner Videotrons** | `0.5.0` | Planned | Concave/convex curved LED panels and 90° wrap-around corner Videotrons with seamless UV mapping |
+| **M1: Videotron MVP** | `0.1.0` | Done | 6-face multiblock panels, JCEF auto-downloader, URL/resolution/power GUI & sync |
+| **M2: Interaction & Remote** | `0.2.1` | Done | Direct GPU upload with dirty rects, anti-cull bounds, brightness LUT, fine LED grid, raycast click/scroll, Keyboard Mode, Remote item |
+| **M3: Spatial Audio & Budget** | `0.3.0` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget |
+| **M4: Multiplayer & Redstone** | `0.4.0` | Planned | Server domain allow/deny rules, permission checks, Redstone power switch & 1–15 analog preset selector |
+| **M5: Curved & Corner Screens** | `0.5.0` | Planned | Concave/convex panels and 90° wrap-around corners with continuous UV mapping |
 
 ---
 
 ## Installation
 
 ### Requirements
-- **Minecraft: Java Edition `26.4.1`**
-- **Java 25** runtime in your Minecraft Launcher
-- **Fabric** (`Fabric Loader >= 0.20.1` + `Fabric API 0.170.1+26.4.1`) **or** **NeoForge** (`>= 26.4.1.5-beta`)
-- Supported OS for automatic Chromium runtime download: **Windows x64**, **Linux x64/ARM64**, **macOS x64/ARM64**
+- **Minecraft: Java Edition `26.4.1`** with **Java 25**
+- **Fabric** (`Fabric Loader >= 0.20.1` + `Fabric API 0.170.1+26.4.1`) or **NeoForge** (`>= 26.4.1.5-beta`)
+- **OS:** Windows x64, Linux x64/ARM64, or macOS x64/ARM64
 
-### Steps
-1. Download the JAR for your loader from the [Releases](https://github.com/mnaputra/craftron/releases) page or the latest [GitHub Actions](https://github.com/mnaputra/craftron/actions) build artifact:
-   - Fabric: `craftron-fabric-<version>+mc26.4.1.jar`
-   - NeoForge: `craftron-neoforge-<version>+mc26.4.1.jar`
-2. Drop the `.jar` into your `.minecraft/mods/` folder.
-3. Launch Minecraft, craft or take **LED Videotron Panel** from the **Craftron** creative tab, place panels side-by-side, and right-click to set a URL!
-4. On first launch, Craftron automatically downloads the platform-matched Chromium/JCEF runtime (~120 MB, one-time) into `.minecraft/craftron/jcef-bundle/` while displaying a live progress bar on the Videotron.
+### Setup
+1. Grab the JAR for your loader from [Releases](https://github.com/mnaputra/craftron/releases):
+   - `craftron-fabric-<version>+mc26.4.1.jar`
+   - `craftron-neoforge-<version>+mc26.4.1.jar`
+2. Put it in `.minecraft/mods/`.
+3. Launch Minecraft, craft or grab **LED Videotron Panel** and **Videotron Remote** from the **Craftron** creative tab, place panels side by side, and right-click with the Remote to open a URL.
+4. On first launch, Craftron downloads the matching Chromium/JCEF runtime (~120 MB, once) into `.minecraft/craftron/jcef-bundle/` and shows download progress directly on the screen.
 
-> **Video Codec Note:** Standard JCEF/CEF builds support **VP8, VP9, AV1, Opus, and WebM** (covering YouTube and modern web video out of the box). For proprietary H.264/MP4/DRM streams, `BrowserConfig` supports pointing to a custom local CEF bundle built with `proprietary_codecs`.
+> **Video codecs:** Default JCEF builds play **VP8, VP9, AV1, Opus, and WebM** (which covers YouTube and most web video). To use proprietary H.264/MP4 streams, point `BrowserConfig` to a custom CEF build compiled with `proprietary_codecs`.
 
-### Client Settings
-Craftron creates `.minecraft/config/craftron-client.json` on first use (restart the game after editing):
+### Client Config
 
-| Key | Default | Range | Meaning |
+Created at `.minecraft/config/craftron-client.json` (restart Minecraft after editing):
+
+| Key | Default | Range | Description |
 | :--- | :---: | :---: | :--- |
-| `audioRadius` | `24` | `4`–`128` | Distance in blocks at which Videotron audio becomes silent |
-| `maxActiveBrowsers` | `8` | `1`–`32` | Maximum number of live Chromium screens; farther ones freeze on their last frame |
+| `audioRadius` | `24` | `4`–`128` | Distance in blocks where Videotron sound drops to zero |
+| `maxActiveBrowsers` | `8` | `1`–`32` | Max number of live Chromium tabs; extra screens pause on their last frame |
 | `maxRenderFps` | `30` | `5`–`30` | Frame rate cap of screens up to 1280x720 |
 | `maxRenderFpsHighRes` | `24` | `5`–`30` | Frame rate cap of screens above 1280x720 |
 
 ---
 
-## Building from Source
+## Architecture & Building
+
+```text
+craftron/
+├── browser-core/   # Pure Java 25: headless JCEF off-screen engine, no Minecraft imports
+├── common/         # Shared Minecraft 26.4.1 logic: blocks, multiblock math, GUI, GPU upload
+├── fabric/         # Fabric entrypoint, registry & packet glue
+└── neoforge/       # NeoForge entrypoint, registry & AABB render bounds hook
+```
+
+Build and run all unit tests locally (requires JDK 25):
 
 ```bash
 git clone https://github.com/mnaputra/craftron.git
 cd craftron
-./gradlew check build
+./gradlew check build --no-daemon
 ```
 
-Output JARs:
+Built JARs are written to:
 - `fabric/build/libs/craftron-fabric-<version>+mc26.4.1.jar`
 - `neoforge/build/libs/craftron-neoforge-<version>+mc26.4.1.jar`
 
 ---
 
-## Versioning & Branching
+## Versioning & Docs
 
-Craftron follows **[Semantic Versioning 2.0.0](https://semver.org/)** (`MAJOR.MINOR.PATCH`) and **[Keep a Changelog](CHANGELOG.md)**:
-- `main` — Stable tagged releases (`vX.Y.Z`)
-- `develop` — Active integration branch
-- `feat/*`, `fix/*`, `chore/*` — Short-lived topic branches
+Craftron follows [Semantic Versioning 2.0.0](https://semver.org/) and [Keep a Changelog](CHANGELOG.md):
+- `main` holds tagged releases (`vX.Y.Z`)
+- `develop` is the active integration branch
+- `feat/*` and `fix/*` target `develop` via PRs
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit, and release guidelines, [AGENTS.md](AGENTS.md) and [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) for multi-agent continuation & Lead Architect review protocols, and [docs/QA_CHECKLIST_M3.md](docs/QA_CHECKLIST_M3.md) for the Milestone 3 Windows QA checklist.
+More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M3.md](docs/QA_CHECKLIST_M3.md)
 
 ---
 
@@ -111,16 +137,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit, and release guidel
 
 - **Naufal ([`mnaputra`](https://github.com/mnaputra))** — Product Owner, Concept & QA Lead
 - **Antigravity (Google DeepMind)** — Lead Developer & Software Architect
-- **Claude (Anthropic)** — Contributing Developer (AI Collaborator — Milestone 3 spatial audio & performance budgeting)
-- **Chromium, CEF, JCEF & `jcefmaven`** — Embedded Chromium engine & Java runtime bindings
-- **Fabric, NeoForge & `MultiLoader-Template`** — Multi-loader Minecraft modding ecosystem
+- **Claude (Anthropic)** — Contributing Developer (AI Collaborator: Milestone 3 spatial audio & performance budgeting)
+- **Chromium, CEF, JCEF & `jcefmaven`** — Embedded browser engine & Java runtime distribution
+- **Fabric, NeoForge & `MultiLoader-Template`** — Multi-loader tooling
 
-Full acknowledgements and third-party license notices are documented in [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full notices.
 
 ---
 
 ## License
 
-Craftron is licensed under the **[MIT License](LICENSE)**.
+MIT License — see [LICENSE](LICENSE).
 
 *NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.*
