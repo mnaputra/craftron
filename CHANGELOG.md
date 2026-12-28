@@ -9,12 +9,16 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
-### Fixed
-- Two games started from the same game directory (for example to test multiplayer on one PC) both show their screens. The second one was stuck on the standby pattern, because Chromium allows only one process per browser profile. It now uses its own profile (`craftron/browser-cache-2`, ...), with separate website logins.
-
 ### Planned
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
+
+---
+
+## [0.4.1] - 2026-12-28
+
+### Fixed
+- Two games started from the same game directory (for example to test multiplayer on one PC) both show their screens. The second one was stuck on the standby pattern, because Chromium allows only one process per browser profile. It now uses its own profile (`craftron/browser-cache-2`, ...) locked via `ProfileDirectory`, with separate website logins.
 
 ---
 
@@ -152,7 +156,8 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mnaputra/craftron/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mnaputra/craftron/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mnaputra/craftron/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mnaputra/craftron/compare/v0.2.1...v0.3.0
