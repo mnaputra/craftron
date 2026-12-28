@@ -9,8 +9,21 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added (Milestone 3 — Spatial Audio & Performance Budgeting)
+- **Spatial audio:** Videotron sound fades with distance (silent beyond `audioRadius`, default 24 blocks) and pans between left and right as the player turns. Media in iframes is covered too; cross-origin streams without CORS fade with distance but cannot pan.
+- **Master Volume slider and Mute toggle** per screen in the Remote GUI, saved with the world and synced to all players.
+- **Adaptive frame rate:** 30 FPS below 16 blocks, 15 FPS up to 40, 5 FPS up to 80, paused beyond that or when the screen is fully behind the camera.
+- **Active Chromium budget:** only the nearest screens (default 8) stay live; the others freeze on their last frame and reopen the same page when approached.
+- Client settings file `config/craftron-client.json` (`audioRadius`, `maxActiveBrowsers`).
+
+### Changed
+- The `update_videotron` packet carries volume and mute, so client and server must run the same Craftron version.
+
+### Fixed
+- A powered-off Videotron no longer keeps playing sound.
+- Closed browser tabs are released from memory instead of being retained until the game exits.
+
 ### Planned
-- **Milestone 3 (`0.3.0`):** Distance-based & directional stereo spatial audio, adaptive distance FPS throttling, and active instance budgets.
 - **Milestone 4 (`0.4.0`):** Full multiplayer synchronization enhancements, server domain allow/deny controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 

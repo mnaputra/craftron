@@ -33,17 +33,20 @@ jobs:
         run: ./gradlew check build --no-daemon
 
       - name: Collect release artifacts
+        id: collect
         run: |
           mkdir -p dist
           cp fabric/build/libs/craftron-fabric-*.jar dist/
           cp neoforge/build/libs/craftron-neoforge-*.jar dist/
           rm -f dist/*-sources.jar dist/*-javadoc.jar
           ls -lh dist/
+          # Refs such as "1/merge" or "feat/x" contain slashes, which artifact names forbid
+          echo "ref=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
 
       - name: Upload mod JAR artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: craftron-jars-${{ github.ref_name }}
+          name: craftron-jars-${{ steps.collect.outputs.ref }}
           path: dist/*.jar
           if-no-files-found: error
 

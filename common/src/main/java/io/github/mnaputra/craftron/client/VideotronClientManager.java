@@ -9,16 +9,24 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
+import io.github.mnaputra.craftron.block.LedPanelMultiblockManager;
 import io.github.mnaputra.craftron.browser.BrowserConfig;
 import io.github.mnaputra.craftron.browser.BrowserEngine;
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
 import io.github.mnaputra.craftron.browser.BrowserStatus;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.TestPatternRenderer;
+import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
 import io.github.mnaputra.craftron.platform.CraftronServices;
+import io.github.mnaputra.craftron.videotron.AdaptiveFrameRate;
+import io.github.mnaputra.craftron.videotron.BrowserBudget;
+import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
+import io.github.mnaputra.craftron.videotron.ScreenPlacement;
+import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
@@ -26,12 +34,16 @@ import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3fc;
 
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -44,6 +56,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *     with dirty-rect partial updates — zero per-pixel loops on the render thread even at 1080p.</li>
  *     <li>Keeps Chromium tabs alive while their chunk &amp; controller remain loaded in the world,
  *     gently throttling FPS when looking away instead of closing &amp; reloading them.</li>
+ *     <li>Limits simultaneously live tabs to the nearest screens; the others freeze on their last frame.</li>
  * </ul>
  */
 public final class VideotronClientManager {
@@ -54,6 +67,7 @@ public final class VideotronClientManager {
     private final BrowserEngine engine = new JcefBrowserEngine();
     private final Map<BlockPos, DisplaySession> sessions = new ConcurrentHashMap<>();
     private volatile boolean engineStarted = false;
+    private CraftronClientConfig config;
 
     private VideotronClientManager() {}
 
@@ -111,37 +125,74 @@ public final class VideotronClientManager {
     }
 
     /**
-     * Checks loaded world state every 2 seconds:
-     * - Removes sessions ONLY when the controller block was broken or its chunk unloaded.
-     * - Gently pauses rendering when off-screen without destroying the Chromium session.
+     * Re-evaluates every display a few times per second:
+     * <ul>
+     *     <li>Closes sessions ONLY when the controller block was broken or its chunk unloaded.</li>
+     *     <li>Grants live Chromium instances to the nearest screens within the configured budget.</li>
+     *     <li>Adapts frame rate and spatial audio to the camera position.</li>
+     * </ul>
      */
-    public void tickCleanup() {
+    public void tickSessions() {
+        if (sessions.isEmpty()) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
-        long now = System.currentTimeMillis();
+        Camera camera = mc.gameRenderer.mainCamera();
+        boolean cameraReady = camera.isInitialized();
+        Vec3 eye = camera.position();
 
+        List<ScreenView> views = new ArrayList<>(sessions.size());
+        List<BrowserBudget.Candidate<BlockPos>> candidates = new ArrayList<>(sessions.size());
         Iterator<Map.Entry<BlockPos, DisplaySession>> it = sessions.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<BlockPos, DisplaySession> entry = it.next();
             BlockPos pos = entry.getKey();
             DisplaySession session = entry.getValue();
 
-            boolean stillValid = false;
-            if (level != null && level.isLoaded(pos)) {
-                BlockEntity be = level.getBlockEntity(pos);
-                if (be instanceof LedPanelBlockEntity panel && panel.isController()) {
-                    stillValid = true;
-                }
-            }
-
-            if (!stillValid) {
+            if (level == null || !level.isLoaded(pos)
+                    || !(level.getBlockEntity(pos) instanceof LedPanelBlockEntity panel) || !panel.isController()) {
                 session.close();
                 it.remove();
-            } else if (now - session.lastRenderedMs > OFF_SCREEN_PAUSE_DELAY_MS) {
-                session.pauseIfRunning();
+                continue;
+            }
+            if (cameraReady) {
+                ScreenPlacement placement = ScreenPlacement.of(
+                        new IntPos(pos.getX(), pos.getY(), pos.getZ()),
+                        LedPanelMultiblockManager.toFaceBasis(panel.getFacing()),
+                        panel.getScreenWidth(),
+                        panel.getScreenHeight()
+                );
+                double distance = placement.distanceTo(eye.x, eye.y, eye.z);
+                views.add(new ScreenView(session, panel, placement, distance));
+                candidates.add(new BrowserBudget.Candidate<>(pos, distance, panel.isPowered(), session.surface != null));
             }
         }
+
+        Set<BlockPos> live = BrowserBudget.selectLive(candidates, config().maxActiveBrowsers());
+        // Release instances before granting new ones so the budget is never exceeded
+        for (ScreenView view : views) {
+            view.session.setLive(live.contains(view.session.pos));
+        }
+        for (ScreenView view : views) {
+            view.session.updatePerformanceAndAudio(view, camera, config().audioRadius());
+        }
     }
+
+    private CraftronClientConfig config() {
+        if (config == null) {
+            config = CraftronClientConfig.load(CraftronServices.PLATFORM.getGameDirectory()
+                    .resolve("config").resolve("craftron-client.json"));
+        }
+        return config;
+    }
+
+    private record ScreenView(
+            DisplaySession session,
+            LedPanelBlockEntity panel,
+            ScreenPlacement placement,
+            double distance
+    ) {}
 
     public void clearAllDisplays() {
         for (DisplaySession session : sessions.values()) {
@@ -168,12 +219,14 @@ public final class VideotronClientManager {
         private String appliedUrl = "";
         private VideotronResolution appliedRes = VideotronResolution.HD_1280x720;
         private VideotronBrightness appliedBrightness = VideotronBrightness.VIVID;
-        private boolean appliedPowered = true;
+        private String resumeUrl;
+        private boolean live = false;
+        private boolean showingLiveFrame = false;
         private int appliedReloadNonce = -1;
         private long lastUploadedGen = -1L;
         private long lastUploadTimeMs = 0L;
         private long lastFallbackRedrawMs = 0L;
-        private volatile long lastRenderedMs = System.currentTimeMillis();
+        private long lastInFrontMs = System.currentTimeMillis();
 
         private DisplaySession(BlockPos pos) {
             this.pos = pos;
@@ -182,11 +235,48 @@ public final class VideotronClientManager {
             );
         }
 
-        void pauseIfRunning() {
-            if (surface != null && !surface.isClosed() && appliedPowered) {
-                surface.setPaused(true);
-                appliedPowered = false;
+        /**
+         * Grants or revokes this display's Chromium instance. A revoked display keeps showing its last frame
+         * and reopens the page it was on once granted again.
+         */
+        void setLive(boolean live) {
+            this.live = live;
+            if (!live && surface != null) {
+                String url = surface.currentUrl();
+                resumeUrl = UrlSanitizer.sanitize(url).equals(url) ? url : null;
+                surface.close();
+                surface = null;
             }
+        }
+
+        void updatePerformanceAndAudio(ScreenView view, Camera camera, int audioRadius) {
+            long now = System.currentTimeMillis();
+            Vec3 eye = camera.position();
+            Vector3fc forward = camera.forwardVector();
+            ScreenPlacement placement = view.placement;
+            if (!placement.isEntirelyBehind(eye.x, eye.y, eye.z, forward.x(), forward.y(), forward.z())) {
+                lastInFrontMs = now;
+            }
+            if (surface == null || surface.isClosed()) {
+                return;
+            }
+
+            boolean powered = view.panel.isPowered();
+            int fps = AdaptiveFrameRate.forDistance(view.distance);
+            surface.setFrameRate(fps);
+            surface.setPaused(!powered
+                    || fps == AdaptiveFrameRate.PAUSED_FPS
+                    || now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS);
+
+            float gain = SpatialAudioCalculator.gain(
+                    view.distance, audioRadius, view.panel.getVolumePercent(), view.panel.isMuted() || !powered);
+            float pan = SpatialAudioCalculator.pan(
+                    camera.yRot(),
+                    placement.centerX() - eye.x,
+                    placement.centerY() - eye.y,
+                    placement.centerZ() - eye.z
+            );
+            surface.setAudioSpatial(gain, pan);
         }
 
         void syncAndUpload(
@@ -198,28 +288,24 @@ public final class VideotronClientManager {
                 int reloadNonce
         ) {
             long now = System.currentTimeMillis();
-            this.lastRenderedMs = now;
             BrowserStatus status = engine.status();
 
-            if (powered && status == BrowserStatus.READY) {
+            if (live && powered && status == BrowserStatus.READY) {
                 if (surface == null || surface.isClosed()) {
                     try {
-                        surface = engine.createSurface(targetUrl, resolution.width(), resolution.height());
+                        String startUrl = resumeUrl != null && targetUrl.equals(appliedUrl) ? resumeUrl : targetUrl;
+                        surface = engine.createSurface(startUrl, resolution.width(), resolution.height());
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
                         appliedUrl = targetUrl;
                         appliedRes = resolution;
                         appliedBrightness = brightness;
                         appliedReloadNonce = reloadNonce;
-                        appliedPowered = true;
+                        resumeUrl = null;
                         lastUploadedGen = -1L;
                     } catch (Throwable t) {
                         CraftronConstants.LOGGER.error("Failed to create browser surface at {}", pos, t);
                     }
                 } else {
-                    if (!appliedPowered) {
-                        surface.setPaused(false);
-                        appliedPowered = true;
-                    }
                     if (!targetUrl.equals(appliedUrl)) {
                         surface.loadUrl(targetUrl);
                         appliedUrl = targetUrl;
@@ -237,14 +323,16 @@ public final class VideotronClientManager {
                         appliedReloadNonce = reloadNonce;
                     }
                 }
-            } else if (surface != null && !surface.isClosed() && appliedPowered) {
-                surface.setPaused(true);
-                appliedPowered = false;
             }
 
             BrowserFrameBuffer sourceBuffer;
-            if (powered && surface != null && !surface.isClosed() && surface.frameBuffer().generation() > 0L) {
+            boolean hasLiveFrame = powered && surface != null && !surface.isClosed()
+                    && surface.frameBuffer().generation() > 0L;
+            if (hasLiveFrame) {
                 sourceBuffer = surface.frameBuffer();
+            } else if (powered && showingLiveFrame && status == BrowserStatus.READY) {
+                // Over budget or reopening: keep the last live frame as a standby thumbnail
+                return;
             } else {
                 if (now - lastFallbackRedrawMs > 200L || fallbackBuffer.generation() == 0L) {
                     TestPatternRenderer.renderStatusFrame(
@@ -256,13 +344,14 @@ public final class VideotronClientManager {
             }
 
             long gen = sourceBuffer.generation();
-            boolean needsTexture = (textureResources == null);
+            boolean needsTexture = (textureResources == null) || hasLiveFrame != showingLiveFrame;
             boolean throttleOk = (now - lastUploadTimeMs >= MIN_UPLOAD_INTERVAL_MS);
             if (needsTexture || (gen != lastUploadedGen && throttleOk)) {
                 boolean forceFull = needsTexture || (sourceBuffer.width() != texWidth) || (sourceBuffer.height() != texHeight);
                 long uploadedGen = sourceBuffer.uploadRgba(forceFull, this::uploadDirectToGpu);
                 lastUploadedGen = uploadedGen;
                 lastUploadTimeMs = now;
+                showingLiveFrame = hasLiveFrame;
             }
         }
 
