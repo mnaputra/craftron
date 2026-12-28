@@ -20,6 +20,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
+import javax.swing.SwingUtilities;
+
 /**
  * Pure off-screen Chromium browser subclassing {@link CefBrowser_N} directly without JOGL or Swing.
  * Receives BGRA pixel buffers on CEF's paint thread and writes them straight into a
@@ -34,6 +36,8 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
     private volatile int viewWidth;
     private volatile int viewHeight;
     private volatile boolean created;
+    private volatile boolean closeRequested;
+    private volatile boolean focused;
 
     public CraftronOsrBrowser(
             CefClient client,
@@ -58,9 +62,43 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
         }
     }
 
+    /**
+     * Never null: {@link CefClient} dereferences it on the CEF thread, e.g. when Tab leaves the last element.
+     */
     @Override
     public Component getUIComponent() {
-        return null;
+        return DUMMY_EVENT_SOURCE;
+    }
+
+    /**
+     * Forwards only changes: {@link CefClient} answers every "got focus" callback with {@code setFocus(true)},
+     * which makes CEF report focus again and recursed until the CEF thread's stack overflowed.
+     */
+    @Override
+    public void setFocus(boolean enable) {
+        if (focused != enable && isNativeReady()) {
+            focused = enable;
+            super.setFocus(enable);
+        }
+    }
+
+    /**
+     * Closes the native browser for good. JCEF vetoes every close until {@link #setCloseAllowed()}, leaving the
+     * page running and audible; a browser still being created is closed by {@link #onNativeCreated()}.
+     */
+    public void closeForGood() {
+        closeRequested = true;
+        if (isNativeReady()) {
+            setCloseAllowed();
+            close(true);
+        }
+    }
+
+    public void onNativeCreated() {
+        if (closeRequested) {
+            // Closing inside CEF's creation callback crashes Chromium
+            SwingUtilities.invokeLater(this::closeForGood);
+        }
     }
 
     @Override

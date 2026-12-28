@@ -9,6 +9,9 @@ import java.util.Locale;
  * Each element is routed once through {@code MediaElementAudioSourceNode -> GainNode -> StereoPannerNode}.
  * Capturing a cross-origin stream served without CORS makes Chromium output permanent silence, so those
  * elements are never captured and fall back to scaling {@code el.volume} (distance only, no pan).
+ * <p>
+ * An element can be captured only once, so a page capturing one of these elements for its own Web Audio graph
+ * would get an {@code InvalidStateError}; it is handed the already spatialized signal instead.
  */
 final class SpatialAudioScript {
     private static final String TEMPLATE = """
@@ -16,6 +19,15 @@ final class SpatialAudioScript {
             var s=window.__craftronAudio;
             if(!s){
               s={gain:gain,pan:pan,ctx:null,els:new WeakMap()};
+              var capture=AudioContext.prototype.createMediaElementSource;
+              AudioContext.prototype.createMediaElementSource=function(el){
+                var st=s.els.get(el);
+                if(!st||!st.gain||st.handedOver||this===s.ctx)return capture.call(this,el);
+                var out=s.ctx.createMediaStreamDestination();
+                var node=this.createMediaStreamSource(out.stream);
+                st.out.disconnect();st.out.connect(out);st.handedOver=true;
+                return node;
+              };
               Object.defineProperty(window,'__craftronAudio',{value:s});
               s.capturable=function(el){
                 if(el.paused||el.readyState<2||el.srcObject)return false;
@@ -39,8 +51,8 @@ final class SpatialAudioScript {
                       if(ctx.state==='running'){
                         var g=ctx.createGain(),p=ctx.createStereoPanner();
                         g.gain.value=s.gain;p.pan.value=s.pan;
-                        ctx.createMediaElementSource(el).connect(g).connect(p).connect(ctx.destination);
-                        st.gain=g.gain;st.pan=p.pan;
+                        capture.call(ctx,el).connect(g).connect(p).connect(ctx.destination);
+                        st.gain=g.gain;st.pan=p.pan;st.out=p;
                         el.volume=st.base;
                       }
                     }catch(e){st.blocked=true;}

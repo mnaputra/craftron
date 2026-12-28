@@ -13,7 +13,9 @@ import org.cef.CefApp;
 import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
 import org.cef.CefSettings;
+import org.cef.browser.CefBrowser;
 import org.cef.browser.CraftronOsrBrowser;
+import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,9 +23,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Production {@link BrowserEngine} powered by JCEF ({@code me.friwi:jcefmaven}).
@@ -32,6 +37,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class JcefBrowserEngine implements BrowserEngine {
     private static final Logger LOGGER = LoggerFactory.getLogger("Craftron/JCEF");
+    /** Must stay well below the 15 s after which Minecraft's ClientShutdownWatchdog fires. */
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
 
     private final AtomicBoolean startTriggered = new AtomicBoolean(false);
     private final Set<JcefBrowserSurface> activeSurfaces = ConcurrentHashMap.newKeySet();
@@ -47,6 +54,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
     private volatile BrowserConfig activeConfig;
     private volatile CefApp cefApp;
     private volatile CefClient cefClient;
+    private final CountDownLatch terminated = new CountDownLatch(1);
 
     public JcefBrowserEngine() {
         Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown, "Craftron-JCEF-Shutdown"));
@@ -113,12 +121,14 @@ public final class JcefBrowserEngine implements BrowserEngine {
                         LOGGER.debug("CEF App state changed -> {}", state);
                         if (state == CefApp.CefAppState.TERMINATED) {
                             status = BrowserStatus.SHUTDOWN;
+                            terminated.countDown();
                         }
                     }
                 });
 
                 CefApp app = builder.build();
                 CefClient client = app.createClient();
+                client.addLifeSpanHandler(new LifeSpanHandler());
 
                 this.cefApp = app;
                 this.cefClient = client;
@@ -184,6 +194,23 @@ public final class JcefBrowserEngine implements BrowserEngine {
         return surface;
     }
 
+    private static final class LifeSpanHandler extends CefLifeSpanHandlerAdapter {
+        private final AtomicInteger liveBrowsers = new AtomicInteger();
+
+        @Override
+        public void onBeforeClose(CefBrowser browser) {
+            LOGGER.info("Chromium page closed ({} live)", liveBrowsers.decrementAndGet());
+        }
+
+        @Override
+        public void onAfterCreated(CefBrowser browser) {
+            LOGGER.info("Chromium page opened ({} live)", liveBrowsers.incrementAndGet());
+            if (browser instanceof CraftronOsrBrowser osrBrowser) {
+                osrBrowser.onNativeCreated();
+            }
+        }
+    }
+
     @Override
     public synchronized void shutdown() {
         if (status == BrowserStatus.SHUTDOWN) {
@@ -202,26 +229,25 @@ public final class JcefBrowserEngine implements BrowserEngine {
         this.cefClient = null;
         this.cefApp = null;
 
-        // Dispose CEF on a bounded daemon thread so Minecraft's ClientShutdownWatchdog never times out
-        if (clientToDispose != null || appToDispose != null) {
+        // CefApp only terminates once every browser has closed. Waiting for it (bounded) matters: until then
+        // JCEF keeps the AWT event thread, and with it the whole game process, alive.
+        if (appToDispose != null) {
             Thread disposeThread = new Thread(() -> {
-                if (clientToDispose != null) {
-                    try {
+                try {
+                    if (clientToDispose != null) {
                         clientToDispose.dispose();
-                    } catch (Throwable ignored) {
                     }
-                }
-                if (appToDispose != null) {
-                    try {
-                        appToDispose.dispose();
-                    } catch (Throwable ignored) {
-                    }
+                    appToDispose.dispose();
+                } catch (Throwable t) {
+                    LOGGER.warn("Failed to dispose Chromium", t);
                 }
             }, "Craftron-JCEF-Dispose");
             disposeThread.setDaemon(true);
             disposeThread.start();
             try {
-                disposeThread.join(2_000L);
+                if (!terminated.await(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    LOGGER.warn("Chromium did not terminate within {} s", SHUTDOWN_TIMEOUT_SECONDS);
+                }
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }

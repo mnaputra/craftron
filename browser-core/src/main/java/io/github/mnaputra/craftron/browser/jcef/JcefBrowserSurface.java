@@ -214,7 +214,7 @@ final class JcefBrowserSurface implements BrowserSurface {
         if (closed.compareAndSet(false, true)) {
             onClose.accept(this);
             try {
-                browser.close(true);
+                browser.closeForGood();
             } catch (Throwable ignored) {
                 // Best-effort cleanup during world unload / shutdown
             }
