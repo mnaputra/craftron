@@ -87,4 +87,23 @@ class MultiblockSolverTest {
         assertEquals(2, mainRect.height());
         assertEquals(4, mainRect.members().size());
     }
+
+    @Test
+    void splitsWallsLargerThanTheServerAllows() {
+        Set<IntPos> wall = new HashSet<>();
+        for (int x = 0; x < 10; x++) {
+            for (int y = 0; y < 6; y++) {
+                wall.add(new IntPos(x, y, 0));
+            }
+        }
+        assertEquals(1, MultiblockSolver.partitionScreens(FaceBasis.SOUTH, wall).size());
+
+        List<SolvedScreen> screens = MultiblockSolver.partitionScreens(FaceBasis.SOUTH, wall, 4, 3);
+        Set<IntPos> covered = new HashSet<>();
+        for (SolvedScreen screen : screens) {
+            assertTrue(screen.width() <= 4 && screen.height() <= 3, screen.toString());
+            screen.members().forEach(member -> assertTrue(covered.add(member), "Panel in two screens: " + member));
+        }
+        assertEquals(wall, covered);
+    }
 }
