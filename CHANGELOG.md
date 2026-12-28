@@ -14,6 +14,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
+### Fixed
+- **Chromium start failures are reported:** when Chromium cannot start, the engine now shows as failed with a message and logs likely causes. Before, it claimed to be ready while every screen stayed on the standby image, and quitting the game waited 5 seconds for it.
+
 ---
 
 ## [0.3.1] - 2026-12-28
