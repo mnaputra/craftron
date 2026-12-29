@@ -61,4 +61,20 @@ class SpatialAudioCalculatorTest {
         assertEquals(0f, SpatialAudioCalculator.pan(37f, 0.0, 5.0, 0.0), 1e-6f);
         assertEquals(0f, SpatialAudioCalculator.pan(37f, 0.0, 0.0, 0.0));
     }
+
+    @Test
+    void panOfAScreenMatchesItsCenterAndBalancesWhenItSurroundsTheListener() {
+        ScreenPlacement wall = ScreenPlacement.of(
+                new MultiblockSolver.IntPos(2, 0, 5), MultiblockSolver.FaceBasis.NORTH, 6, 4);
+        assertEquals(
+                SpatialAudioCalculator.pan(30f, wall.centerX() - 3, wall.centerY() - 1, wall.centerZ() + 4),
+                SpatialAudioCalculator.pan(30f, wall, 3, 1, -4), 1e-6f);
+
+        // Half a circle around x = 1, z = 0, open to the south: left and right cancel out for someone facing north
+        ScreenPlacement alcove = ScreenPlacement.of(new MultiblockSolver.IntPos(0, 0, -1), java.util.List.of(
+                new PanelProfile(PanelProfile.Shape.INNER_CURVE, MultiblockSolver.FaceBasis.SOUTH),
+                new PanelProfile(PanelProfile.Shape.INNER_CURVE, MultiblockSolver.FaceBasis.WEST)), 2);
+        assertEquals(0f, SpatialAudioCalculator.pan(180f, alcove, 1, 1, -0.1), 1e-6f);
+        assertTrue(SpatialAudioCalculator.pan(90f, alcove, 1, 1, 1) > 0.5f); // Facing west, it is on the right
+    }
 }

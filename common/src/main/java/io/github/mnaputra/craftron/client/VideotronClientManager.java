@@ -10,7 +10,6 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
-import io.github.mnaputra.craftron.block.LedPanelMultiblockManager;
 import io.github.mnaputra.craftron.browser.BrowserConfig;
 import io.github.mnaputra.craftron.browser.BrowserEngine;
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
@@ -29,7 +28,6 @@ import io.github.mnaputra.craftron.sync.DisplaySync;
 import io.github.mnaputra.craftron.sync.PlaybackReport;
 import io.github.mnaputra.craftron.videotron.BrowserBudget;
 import io.github.mnaputra.craftron.videotron.DisplayActivity;
-import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.ScreenPlacement;
 import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
@@ -264,12 +262,7 @@ public final class VideotronClientManager {
                 continue;
             }
             if (cameraReady) {
-                ScreenPlacement placement = ScreenPlacement.of(
-                        new IntPos(pos.getX(), pos.getY(), pos.getZ()),
-                        LedPanelMultiblockManager.toFaceBasis(panel.getFacing()),
-                        panel.getScreenWidth(),
-                        panel.getScreenHeight()
-                );
+                ScreenPlacement placement = panel.placement();
                 double distance = placement.distanceTo(eye.x, eye.y, eye.z);
                 views.add(new ScreenView(session, panel, placement, distance));
                 candidates.add(new BrowserBudget.Candidate<>(pos, distance, panel.isPowered(), session.surface != null));
@@ -423,12 +416,7 @@ public final class VideotronClientManager {
 
             float gain = SpatialAudioCalculator.gain(
                     view.distance, config.audioRadius(), view.panel.getVolumePercent(), view.panel.isMuted() || !powered);
-            float pan = SpatialAudioCalculator.pan(
-                    camera.yRot(),
-                    placement.centerX() - eye.x,
-                    placement.centerY() - eye.y,
-                    placement.centerZ() - eye.z
-            );
+            float pan = SpatialAudioCalculator.pan(camera.yRot(), placement, eye.x, eye.y, eye.z);
             surface.setAudioSpatial(gain, pan);
         }
 

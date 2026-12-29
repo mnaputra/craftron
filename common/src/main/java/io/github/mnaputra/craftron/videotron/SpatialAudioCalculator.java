@@ -45,6 +45,18 @@ public final class SpatialAudioCalculator {
         return (float) Math.clamp((rightX * dx + rightZ * dz) / length, -1.0, 1.0);
     }
 
+    /**
+     * Pan of a whole screen. The pieces of a screen that bends around the listener balance each other.
+     */
+    public static float pan(float yawDegrees, ScreenPlacement screen, double x, double y, double z) {
+        double pan = 0;
+        for (ScreenPlacement.Facet facet : screen.facets()) {
+            ScreenPlacement.Vector center = facet.point(facet.start() + facet.width() / 2, screen.height() / 2, 0);
+            pan += pan(yawDegrees, center.x() - x, center.y() - y, center.z() - z) * (facet.width() / screen.length());
+        }
+        return (float) Math.clamp(pan, -1.0, 1.0);
+    }
+
     public static int clampVolume(int volumePercent) {
         return Math.clamp(volumePercent, 0, MAX_VOLUME_PERCENT);
     }

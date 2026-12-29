@@ -9,11 +9,18 @@ import io.github.mnaputra.craftron.network.VideotronServer;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
 import io.github.mnaputra.craftron.sync.PageAddresses;
 import io.github.mnaputra.craftron.sync.SharedDisplayState;
+import io.github.mnaputra.craftron.videotron.CurvedMultiblockSolver;
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.videotron.MultiblockSolver;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
+import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
+import io.github.mnaputra.craftron.videotron.PanelProfile;
 import io.github.mnaputra.craftron.videotron.RedstoneMode;
+import io.github.mnaputra.craftron.videotron.ScreenPlacement;
 import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
+import io.github.mnaputra.craftron.videotron.VideotronRaycast;
+import io.github.mnaputra.craftron.videotron.VideotronRaycast.HitUV;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,10 +36,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * BlockEntity backing each LED Panel block.
@@ -47,6 +56,8 @@ public class LedPanelBlockEntity extends BlockEntity {
     private static final String KEY_IS_CONTROLLER = "IsController";
     private static final String KEY_WIDTH = "ScreenWidth";
     private static final String KEY_HEIGHT = "ScreenHeight";
+    /** Shape of every column; missing for flat screens, so those are saved like before curved panels existed. */
+    private static final String KEY_STRIP = "Strip";
     private static final String KEY_URL = "Url";
     private static final String KEY_RESOLUTION = "Resolution";
     private static final String KEY_BRIGHTNESS = "Brightness";
@@ -69,6 +80,8 @@ public class LedPanelBlockEntity extends BlockEntity {
     private static final String KEY_LEADER = "Leader";
     private static final String KEY_AUTHOR = "Author";
 
+    private record Geometry(BlockState state, ScreenPlacement placement, AABB bounds) {}
+
     private static final int UNKNOWN_SIGNAL = -1;
     /** A signal has to stay the same for this long, so flickering circuits do not keep loading pages. */
     private static final int REDSTONE_SETTLE_TICKS = 4;
@@ -78,6 +91,10 @@ public class LedPanelBlockEntity extends BlockEntity {
     private boolean isController = true;
     private int screenWidth = 1;
     private int screenHeight = 1;
+    /** Columns of a screen that is not a flat rectangle, from left to right; otherwise empty. */
+    private List<PanelProfile> strip = List.of();
+    /** Follows from the fields above and the block state, see {@link #geometry()}. */
+    private Geometry geometry;
     private final SharedDisplayState shared = new SharedDisplayState();
     private boolean sharedStateLoaded = false;
     private VideotronResolution resolution = VideotronResolution.HD_1280x720;
@@ -181,7 +198,8 @@ public class LedPanelBlockEntity extends BlockEntity {
         return reloadNonce;
     }
 
-    public Direction getFacing() {
+    /** Direction a flat panel faces. */
+    private Direction getFacing() {
         BlockState state = getBlockState();
         if (state.hasProperty(LedPanelBlock.FACING)) {
             return state.getValue(LedPanelBlock.FACING);
@@ -189,30 +207,65 @@ public class LedPanelBlockEntity extends BlockEntity {
         return Direction.NORTH;
     }
 
+    /** Whether the screen is a flat rectangle, on any of the 6 faces. */
+    public boolean isFlat() {
+        return columns().isEmpty();
+    }
+
+    /** Like {@link #strip}, but also right for a curved panel whose screen the server did not tell about yet. */
+    private List<PanelProfile> columns() {
+        return strip.isEmpty() && getBlockState().getBlock() instanceof CurvedLedPanelBlock
+                ? List.of(CurvedLedPanelBlock.profileOf(getBlockState()))
+                : strip;
+    }
+
+    /** Where the surface of the screen is, for its controller. */
+    public ScreenPlacement placement() {
+        return geometry().placement();
+    }
+
     /**
      * Computes the exact world-space bounding box spanning all panels of this multiblock Videotron,
      * used for accurate frustum culling on NeoForge and distance checks on Fabric.
      */
     public AABB computeWorldBounds() {
-        FaceBasis basis = LedPanelMultiblockManager.toFaceBasis(getFacing());
-        int w = Math.max(1, screenWidth);
-        int h = Math.max(1, screenHeight);
+        return geometry().bounds();
+    }
 
-        int x0 = worldPosition.getX();
-        int y0 = worldPosition.getY();
-        int z0 = worldPosition.getZ();
+    private Geometry geometry() {
+        Geometry current = geometry;
+        if (current == null || current.state() != getBlockState()) {
+            IntPos pos = LedPanelMultiblockManager.toIntPos(worldPosition);
+            ScreenPlacement placement = isFlat()
+                    ? ScreenPlacement.of(pos, LedPanelMultiblockManager.toFaceBasis(getFacing()), screenWidth, screenHeight)
+                    : ScreenPlacement.of(pos, columns(), screenHeight);
+            AABB bounds = new AABB(worldPosition);
+            for (BlockPos member : memberPositions()) {
+                bounds = bounds.minmax(new AABB(member));
+            }
+            current = new Geometry(getBlockState(), placement, bounds.inflate(0.5));
+            geometry = current;
+        }
+        return current;
+    }
 
-        int x1 = x0 + basis.rx * (w - 1) + basis.ux * (h - 1);
-        int y1 = y0 + basis.ry * (w - 1) + basis.uy * (h - 1);
-        int z1 = z0 + basis.rz * (w - 1) + basis.uz * (h - 1);
-
-        double minX = Math.min(x0, x1) - 0.5;
-        double minY = Math.min(y0, y1) - 0.5;
-        double minZ = Math.min(z0, z1) - 0.5;
-        double maxX = Math.max(x0, x1) + 1.5;
-        double maxY = Math.max(y0, y1) + 1.5;
-        double maxZ = Math.max(z0, z1) + 1.5;
-        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    /**
+     * Point of the page the player looks at, for the controller of a screen.
+     *
+     * @param hit where the line of sight meets the outline of a panel
+     * @return {@code null} if that is not on the front of a screen that is not flat
+     */
+    public HitUV lookedAt(Vec3 eye, Vec3 hit) {
+        if (isFlat()) {
+            return VideotronRaycast.projectHit(
+                    LedPanelMultiblockManager.toIntPos(worldPosition),
+                    LedPanelMultiblockManager.toFaceBasis(getFacing()),
+                    screenWidth, screenHeight,
+                    hit.x, hit.y, hit.z,
+                    resolution.width(), resolution.height());
+        }
+        return VideotronRaycast.intersect(
+                placement(), eye.x, eye.y, eye.z, hit.x, hit.y, hit.z, resolution.width(), resolution.height());
     }
 
     public LedPanelBlockEntity resolveController() {
@@ -229,6 +282,7 @@ public class LedPanelBlockEntity extends BlockEntity {
     }
 
     /**
+     * @param columns  shapes of the columns, or empty for a flat rectangle
      * @param settings screen whose page and settings a controller shows, or {@code null} to keep its own
      */
     public void setMultiblockStructure(
@@ -236,12 +290,15 @@ public class LedPanelBlockEntity extends BlockEntity {
             boolean controllerFlag,
             int width,
             int height,
+            List<PanelProfile> columns,
             LedPanelBlockEntity settings
     ) {
         this.controllerPos = newControllerPos;
         this.isController = controllerFlag;
         this.screenWidth = Math.max(1, width);
         this.screenHeight = Math.max(1, height);
+        this.strip = controllerFlag ? List.copyOf(columns) : List.of();
+        this.geometry = null;
         if (controllerFlag) {
             if (settings != null && settings != this) {
                 copySettings(settings);
@@ -277,13 +334,23 @@ public class LedPanelBlockEntity extends BlockEntity {
             if (!memberPos.equals(worldPosition) && level.isLoaded(memberPos)
                     && level.getBlockEntity(memberPos) instanceof LedPanelBlockEntity heir) {
                 heir.copySettings(this);
-                heir.setMultiblockStructure(memberPos, true, screenWidth, screenHeight, null);
+                // Removing this panel rebuilds the structure right after this
+                heir.setMultiblockStructure(memberPos, true, screenWidth, screenHeight, List.of(), null);
                 return;
             }
         }
     }
 
     private List<BlockPos> memberPositions() {
+        if (!isFlat()) {
+            List<BlockPos> positions = new ArrayList<>(screenWidth * screenHeight);
+            for (IntPos column : CurvedMultiblockSolver.cells(LedPanelMultiblockManager.toIntPos(worldPosition), columns())) {
+                for (int y = 0; y < screenHeight; y++) {
+                    positions.add(LedPanelMultiblockManager.toBlockPos(column).above(y));
+                }
+            }
+            return positions;
+        }
         FaceBasis basis = LedPanelMultiblockManager.toFaceBasis(getFacing());
         List<BlockPos> positions = new ArrayList<>(screenWidth * screenHeight);
         for (int v = 0; v < screenHeight; v++) {
@@ -409,6 +476,9 @@ public class LedPanelBlockEntity extends BlockEntity {
         output.putBoolean(KEY_IS_CONTROLLER, isController);
         output.putInt(KEY_WIDTH, screenWidth);
         output.putInt(KEY_HEIGHT, screenHeight);
+        if (!strip.isEmpty()) {
+            output.putIntArray(KEY_STRIP, strip.stream().mapToInt(PanelProfile::code).toArray());
+        }
         output.putString(KEY_URL, shared.url());
         output.putInt(KEY_REVISION, shared.revision());
         if (shared.media() != null) {
@@ -444,6 +514,8 @@ public class LedPanelBlockEntity extends BlockEntity {
         this.isController = input.getBooleanOr(KEY_IS_CONTROLLER, true);
         this.screenWidth = Math.max(1, input.getIntOr(KEY_WIDTH, 1));
         this.screenHeight = Math.max(1, input.getIntOr(KEY_HEIGHT, 1));
+        this.strip = readStrip(input.getIntArray(KEY_STRIP).orElse(new int[0]));
+        this.geometry = null;
         loadSharedState(input);
         this.resolution = VideotronResolution.byOrdinal(input.getIntOr(KEY_RESOLUTION, VideotronResolution.HD_1280x720.ordinal()));
         this.brightness = VideotronBrightness.byOrdinal(input.getIntOr(KEY_BRIGHTNESS, VideotronBrightness.VIVID.ordinal()));
@@ -460,6 +532,15 @@ public class LedPanelBlockEntity extends BlockEntity {
         for (int i = 0; i < Math.min(presets.length, savedPresets.size()); i++) {
             presets[i] = savedPresets.get(i);
         }
+    }
+
+    private List<PanelProfile> readStrip(int[] codes) {
+        List<PanelProfile> columns = Arrays.stream(codes).limit(MultiblockSolver.MAX_WIDTH)
+                .mapToObj(PanelProfile::fromCode)
+                .filter(Objects::nonNull)
+                .toList();
+        // Never trust a saved structure that does not add up; placing a panel next to it repairs it
+        return columns.size() == screenWidth ? columns : List.of();
     }
 
     private void loadSharedState(ValueInput input) {

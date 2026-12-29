@@ -1,0 +1,24 @@
+{
+  "variants": {
+    "facing=north,shape=outer_curve": { "model": "craftron:block/curved_led_panel_outer_curve" },
+    "facing=east,shape=outer_curve": { "model": "craftron:block/curved_led_panel_outer_curve", "y": 90 },
+    "facing=south,shape=outer_curve": { "model": "craftron:block/curved_led_panel_outer_curve", "y": 180 },
+    "facing=west,shape=outer_curve": { "model": "craftron:block/curved_led_panel_outer_curve", "y": 270 },
+    "facing=north,shape=outer_corner": { "model": "craftron:block/curved_led_panel_outer_corner" },
+    "facing=east,shape=outer_corner": { "model": "craftron:block/curved_led_panel_outer_corner", "y": 90 },
+    "facing=south,shape=outer_corner": { "model": "craftron:block/curved_led_panel_outer_corner", "y": 180 },
+    "facing=west,shape=outer_corner": { "model": "craftron:block/curved_led_panel_outer_corner", "y": 270 },
+    "facing=north,shape=slant": { "model": "craftron:block/curved_led_panel_slant" },
+    "facing=east,shape=slant": { "model": "craftron:block/curved_led_panel_slant", "y": 90 },
+    "facing=south,shape=slant": { "model": "craftron:block/curved_led_panel_slant", "y": 180 },
+    "facing=west,shape=slant": { "model": "craftron:block/curved_led_panel_slant", "y": 270 },
+    "facing=north,shape=inner_curve": { "model": "craftron:block/curved_led_panel_inner_curve" },
+    "facing=east,shape=inner_curve": { "model": "craftron:block/curved_led_panel_inner_curve", "y": 90 },
+    "facing=south,shape=inner_curve": { "model": "craftron:block/curved_led_panel_inner_curve", "y": 180 },
+    "facing=west,shape=inner_curve": { "model": "craftron:block/curved_led_panel_inner_curve", "y": 270 },
+    "facing=north,shape=inner_corner": { "model": "craftron:block/curved_led_panel_inner_corner" },
+    "facing=east,shape=inner_corner": { "model": "craftron:block/curved_led_panel_inner_corner", "y": 90 },
+    "facing=south,shape=inner_corner": { "model": "craftron:block/curved_led_panel_inner_corner", "y": 180 },
+    "facing=west,shape=inner_corner": { "model": "craftron:block/curved_led_panel_inner_corner", "y": 270 }
+  }
+}

@@ -1,17 +1,12 @@
 package io.github.mnaputra.craftron.client;
 
-import io.github.mnaputra.craftron.block.LedPanelBlock;
+import io.github.mnaputra.craftron.block.AbstractLedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
-import io.github.mnaputra.craftron.block.LedPanelMultiblockManager;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
-import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
-import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
-import io.github.mnaputra.craftron.videotron.VideotronRaycast;
 import io.github.mnaputra.craftron.videotron.VideotronRaycast.HitUV;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -59,12 +54,7 @@ public final class VideotronInteractionManager {
 
         BlockPos hitPos = blockHit.getBlockPos();
         BlockState state = mc.level.getBlockState(hitPos);
-        if (!(state.getBlock() instanceof LedPanelBlock) || !state.hasProperty(LedPanelBlock.FACING)) {
-            currentHover = null;
-            return;
-        }
-        Direction facing = state.getValue(LedPanelBlock.FACING);
-        if (blockHit.getDirection() != facing) {
+        if (!(state.getBlock() instanceof AbstractLedPanelBlock block)) {
             currentHover = null;
             return;
         }
@@ -75,12 +65,16 @@ public final class VideotronInteractionManager {
             return;
         }
         LedPanelBlockEntity controller = panel.resolveController();
-        if (!controller.isPowered()) {
+        if (!controller.isPowered() || !block.isFrontHit(state, controller, mc.player, blockHit)) {
             currentHover = null;
             return;
         }
 
-        HitUV uv = computeHitUV(controller, blockHit.getLocation());
+        HitUV uv = controller.lookedAt(mc.player.getEyePosition(), blockHit.getLocation());
+        if (uv == null) {
+            currentHover = null;
+            return;
+        }
         currentHover = new HoverTarget(controller.getBlockPos().immutable(), uv.u(), uv.v(), uv.pixelX(), uv.pixelY());
 
         if (uv.pixelX() != lastSentHoverX || uv.pixelY() != lastSentHoverY) {
@@ -98,7 +92,7 @@ public final class VideotronInteractionManager {
      */
     public void handleDirectClick(BlockPos controllerPos, Vec3 hitLocation) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) {
+        if (mc.level == null || mc.player == null) {
             return;
         }
         BlockEntity be = mc.level.getBlockEntity(controllerPos);
@@ -116,7 +110,10 @@ public final class VideotronInteractionManager {
             return;
         }
 
-        HitUV uv = computeHitUV(controller, hitLocation);
+        HitUV uv = controller.lookedAt(mc.player.getEyePosition(), hitLocation);
+        if (uv == null) {
+            return;
+        }
         VideotronClientManager.getInstance().notePlayerAction(controller.getBlockPos());
         surface.sendMouseMove(uv.pixelX(), uv.pixelY());
         surface.sendMouseButton(uv.pixelX(), uv.pixelY(), 0, true, 1);
@@ -155,21 +152,5 @@ public final class VideotronInteractionManager {
         VideotronClientManager.getInstance().notePlayerWheel(hover.controllerPos());
         surface.sendMouseWheel(hover.pixelX(), hover.pixelY(), verticalDelta);
         return true;
-    }
-
-    private static HitUV computeHitUV(LedPanelBlockEntity controller, Vec3 hitLocation) {
-        BlockPos cp = controller.getBlockPos();
-        FaceBasis basis = LedPanelMultiblockManager.toFaceBasis(controller.getFacing());
-        return VideotronRaycast.projectHit(
-                new IntPos(cp.getX(), cp.getY(), cp.getZ()),
-                basis,
-                controller.getScreenWidth(),
-                controller.getScreenHeight(),
-                hitLocation.x,
-                hitLocation.y,
-                hitLocation.z,
-                controller.getResolution().width(),
-                controller.getResolution().height()
-        );
     }
 }
