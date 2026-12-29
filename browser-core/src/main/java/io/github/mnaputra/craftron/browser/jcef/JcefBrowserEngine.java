@@ -365,12 +365,22 @@ public final class JcefBrowserEngine implements BrowserEngine {
         this.navigationFilter = filter;
     }
 
-    private static final class AddressHandler extends CefDisplayHandlerAdapter {
+    private final class AddressHandler extends CefDisplayHandlerAdapter {
         @Override
         public void onAddressChange(CefBrowser browser, CefFrame frame, String url) {
             if (frame.isMain() && browser instanceof CraftronOsrBrowser osrBrowser && osrBrowser.pageListener() != null) {
                 osrBrowser.pageListener().onAddressChange(url);
             }
+        }
+
+        @Override
+        public boolean onConsoleMessage(
+                CefBrowser browser, CefSettings.LogSeverity level, String message, String source, int line
+        ) {
+            if (internalWorkers.contains(browser)) {
+                LOGGER.warn("[Mode B Worker Console] {}:{} ({}): {}", source, line, level, message);
+            }
+            return false;
         }
     }
 

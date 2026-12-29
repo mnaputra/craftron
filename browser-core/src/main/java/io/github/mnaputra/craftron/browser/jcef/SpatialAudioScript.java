@@ -58,7 +58,7 @@ final class SpatialAudioScript {
                 return st.src===src&&st.readable;
               };
               s.context=function(){
-                if(!s.ctx){s.ctx=new AudioContext();s.ctx.onstatechange=function(){s.sweep();};}
+                if(!s.ctx){try{s.ctx=new AudioContext({sampleRate:48000});}catch(e){s.ctx=new AudioContext();}s.ctx.onstatechange=function(){s.sweep();};}
                 if(s.ctx.state==='suspended')s.ctx.resume().catch(function(){});
                 return s.ctx;
               };
