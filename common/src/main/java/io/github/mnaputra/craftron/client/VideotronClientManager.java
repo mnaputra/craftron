@@ -18,12 +18,21 @@ import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.PrivateNetworks;
 import io.github.mnaputra.craftron.browser.TestPatternRenderer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
+import io.github.mnaputra.craftron.browser.stream.HostStreamHandle;
+import io.github.mnaputra.craftron.browser.stream.RemoteInputSink;
 import io.github.mnaputra.craftron.config.NavigationRules;
+import io.github.mnaputra.craftron.network.HostRelayInputPayload;
 import io.github.mnaputra.craftron.network.NavigatePayload;
+import io.github.mnaputra.craftron.network.RelayInputPayload;
 import io.github.mnaputra.craftron.network.ReportPlaybackPayload;
 import io.github.mnaputra.craftron.network.ReportScrollPayload;
+import io.github.mnaputra.craftron.network.StreamActionPayload;
+import io.github.mnaputra.craftron.network.SyncStreamSessionPayload;
 import io.github.mnaputra.craftron.network.VideotronServer;
+import io.github.mnaputra.craftron.network.VideotronStreamServer;
 import io.github.mnaputra.craftron.platform.CraftronServices;
+import io.github.mnaputra.craftron.stream.StreamQuality;
+import io.github.mnaputra.craftron.stream.SyncMode;
 import io.github.mnaputra.craftron.sync.DisplaySync;
 import io.github.mnaputra.craftron.sync.PlaybackReport;
 import io.github.mnaputra.craftron.videotron.BrowserBudget;
@@ -35,6 +44,7 @@ import io.github.mnaputra.craftron.videotron.VideotronResolution;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureResources;
@@ -51,7 +61,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -70,14 +82,20 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class VideotronClientManager {
     private static final VideotronClientManager INSTANCE = new VideotronClientManager();
     private static final long OFF_SCREEN_PAUSE_DELAY_MS = 3_000L;
+    private static final long HOST_HEARTBEAT_INTERVAL_MS = 2_000L;
+    private static final long ACTOR_HINT_COOLDOWN_MS = 3_000L;
 
     private final BrowserEngine engine = new JcefBrowserEngine();
     private final Map<BlockPos, DisplaySession> sessions = new ConcurrentHashMap<>();
+    private final Map<BlockPos, SyncStreamSessionPayload> streamSessions = new ConcurrentHashMap<>();
     private volatile boolean engineStarted = false;
     private CraftronClientConfig config;
     private final ResourceLog resourceLog = new ResourceLog();
     private boolean sessionsPaused = false;
     private volatile NavigationRules navigationRules = NavigationRules.DEFAULTS;
+    private volatile boolean allowModeBStreaming = false;
+    private volatile boolean allowModeBRemoteInput = true;
+    private volatile long lastActorHintMs = 0L;
 
     private VideotronClientManager() {
         engine.setNavigationFilter(this::mayNavigate);
@@ -93,6 +111,88 @@ public final class VideotronClientManager {
 
     public void setNavigationRules(NavigationRules rules) {
         navigationRules = rules;
+    }
+
+    public void setStreamCapabilities(boolean allowModeB, boolean allowRemoteInput) {
+        this.allowModeBStreaming = allowModeB;
+        this.allowModeBRemoteInput = allowRemoteInput;
+    }
+
+    public boolean allowModeBStreaming() {
+        return allowModeBStreaming;
+    }
+
+    public boolean allowModeBRemoteInput() {
+        return allowModeBRemoteInput;
+    }
+
+    public SyncStreamSessionPayload streamSession(BlockPos controllerPos) {
+        return streamSessions.get(controllerPos);
+    }
+
+    public void onStreamSession(SyncStreamSessionPayload payload) {
+        BlockPos pos = payload.controllerPos().immutable();
+        if (payload.mode() == SyncMode.MODE_B_HOST_STREAM) {
+            streamSessions.put(pos, payload);
+        } else {
+            streamSessions.remove(pos);
+        }
+        DisplaySession session = sessions.get(pos);
+        if (session != null) {
+            session.onStreamSessionChanged(payload);
+        }
+        if (payload.noticeKey() != null && !payload.noticeKey().isBlank()) {
+            String hostName = payload.hostName() == null ? "" : payload.hostName();
+            showHint(Component.translatable(payload.noticeKey(), hostName));
+        }
+    }
+
+    public void applyHostRelayInput(HostRelayInputPayload payload) {
+        DisplaySession session = sessions.get(payload.controllerPos());
+        if (session == null || !session.isHostingEpoch(payload.hostEpoch())) {
+            return;
+        }
+        BrowserSurface surface = session.surface;
+        if (surface == null || surface.isClosed()) {
+            return;
+        }
+        switch (payload.kind()) {
+            case MOUSE_MOVE -> surface.sendMouseMove(payload.x(), payload.y());
+            case MOUSE_DOWN -> surface.sendMouseButton(payload.x(), payload.y(), payload.param1(), true, payload.param2());
+            case MOUSE_UP -> surface.sendMouseButton(payload.x(), payload.y(), payload.param1(), false, payload.param2());
+            case MOUSE_WHEEL -> surface.sendMouseWheel(payload.x(), payload.y(), payload.param1() / 100.0);
+            case KEY_DOWN -> surface.sendKeyEvent(payload.param1(), payload.param2(), true);
+            case KEY_UP -> surface.sendKeyEvent(payload.param1(), payload.param2(), false);
+            case CHAR_TYPED -> surface.sendCharTyped((char) payload.param1());
+            case NAV_BACK -> surface.goBack();
+            case NAV_FORWARD -> surface.goForward();
+        }
+        if (payload.kind() != RelayInputPayload.Kind.MOUSE_MOVE
+                && payload.actorName() != null && !payload.actorName().isBlank()) {
+            long now = System.currentTimeMillis();
+            if (now - lastActorHintMs >= ACTOR_HINT_COOLDOWN_MS) {
+                lastActorHintMs = now;
+                showHint(Component.translatable("message.craftron.stream.controlled_by", payload.actorName()));
+            }
+        }
+    }
+
+    private static String resolveRelayHost(String publicHostHint) {
+        if (publicHostHint != null && !publicHostHint.isBlank()) {
+            return publicHostHint.trim();
+        }
+        Minecraft mc = Minecraft.getInstance();
+        ServerData server = mc.getCurrentServer();
+        if (server == null || server.ip == null || server.ip.isBlank()) {
+            return "127.0.0.1";
+        }
+        String ip = server.ip.trim();
+        if (ip.startsWith("[")) {
+            int end = ip.indexOf(']');
+            return end > 1 ? ip.substring(1, end) : "127.0.0.1";
+        }
+        int colon = ip.lastIndexOf(':');
+        return colon > 0 ? ip.substring(0, colon) : ip;
     }
 
     /**
@@ -311,6 +411,7 @@ public final class VideotronClientManager {
             session.close();
         }
         sessions.clear();
+        streamSessions.clear();
     }
 
     public void shutdown() {
@@ -335,12 +436,26 @@ public final class VideotronClientManager {
         }
     }
 
+    private enum SurfaceRole {
+        MODE_A,
+        MODE_B_HOST,
+        MODE_B_VIEWER
+    }
+
     private static final class DisplaySession implements AutoCloseable, DisplaySync.Server {
         private final BlockPos pos;
         private final Identifier textureId;
         private final BrowserFrameBuffer fallbackBuffer = new BrowserFrameBuffer(256, 144);
 
         private BrowserSurface surface;
+        private HostStreamHandle hostStream;
+        private SurfaceRole activeRole = SurfaceRole.MODE_A;
+        private int activeEpoch = -1;
+        private int localFallbackEpoch = -1;
+        private boolean streamStateRequested = false;
+        private long lastHeartbeatSentMs = 0L;
+        private StreamQuality appliedHostQuality = StreamQuality.HD_720P30;
+
         private TextureResources textureResources;
         private int texWidth = 0;
         private int texHeight = 0;
@@ -369,11 +484,50 @@ public final class VideotronClientManager {
             );
         }
 
+        void onStreamSessionChanged(SyncStreamSessionPayload payload) {
+            if (payload.hostEpoch() != localFallbackEpoch) {
+                localFallbackEpoch = -1;
+            }
+            if (activeRole == SurfaceRole.MODE_B_HOST && payload.hostEpoch() == activeEpoch && hostStream != null
+                    && payload.quality() != appliedHostQuality) {
+                appliedHostQuality = payload.quality();
+                hostStream.reconfigure(
+                        appliedHostQuality.width(),
+                        appliedHostQuality.height(),
+                        appliedHostQuality.fps(),
+                        appliedHostQuality.bitrateKbps(payload.maxBitrateKbps())
+                );
+            }
+        }
+
+        boolean isHostingEpoch(int epoch) {
+            return activeRole == SurfaceRole.MODE_B_HOST && activeEpoch == epoch && surface != null && !surface.isClosed();
+        }
+
+        private SurfaceRole desiredRole(SyncStreamSessionPayload stream) {
+            if (stream == null || stream.mode() != SyncMode.MODE_B_HOST_STREAM || stream.hostUuid() == null) {
+                return SurfaceRole.MODE_A;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            UUID self = mc.player != null ? mc.player.getUUID() : null;
+            if (Objects.equals(self, stream.hostUuid())) {
+                return SurfaceRole.MODE_B_HOST;
+            }
+            if (localFallbackEpoch == stream.hostEpoch()) {
+                return SurfaceRole.MODE_A;
+            }
+            return SurfaceRole.MODE_B_VIEWER;
+        }
+
         /**
-         * Grants or revokes this display's Chromium instance. A revoked display keeps showing its last frame
-         * and reopens the shared page once granted again.
+         * Grants or revokes this display's Chromium instance. Mode B hosts are exempt from budget eviction while
+         * actively streaming to viewers.
          */
         void setLive(boolean live) {
+            if (activeRole == SurfaceRole.MODE_B_HOST) {
+                this.live = true;
+                return;
+            }
             this.live = live;
             if (!live && surface != null) {
                 CraftronConstants.LOGGER.info("Freezing Videotron at {}: nearer screens use the Chromium budget",
@@ -383,6 +537,19 @@ public final class VideotronClientManager {
         }
 
         void updateActivity(ScreenView view, Camera camera, CraftronClientConfig config, boolean gamePaused) {
+            VideotronClientManager manager = VideotronClientManager.getInstance();
+            if (manager.allowModeBStreaming() && !streamStateRequested) {
+                streamStateRequested = true;
+                CraftronServices.PLATFORM.sendToServer(
+                        new StreamActionPayload(pos, StreamActionPayload.Action.REQUEST_STATE, 0));
+            }
+            SyncStreamSessionPayload stream = manager.streamSession(pos);
+            SurfaceRole wantedRole = desiredRole(stream);
+            int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
+            if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
+                closeSurface();
+            }
+
             long now = System.currentTimeMillis();
             Vec3 eye = camera.position();
             Vector3fc forward = camera.forwardVector();
@@ -392,27 +559,57 @@ public final class VideotronClientManager {
             }
             boolean powered = view.panel.isPowered();
             Window window = Minecraft.getInstance().getWindow();
+            boolean isHost = activeRole == SurfaceRole.MODE_B_HOST;
+            boolean offScreen = !isHost && (window.isIconified() || now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS);
+            int fpsCap = isHost && stream != null
+                    ? stream.quality().fps()
+                    : config.maxFps(view.panel.getResolution(), window.isFocused());
             activity = DisplayActivity.evaluate(
-                    gamePaused,
+                    !isHost && gamePaused,
                     powered,
-                    window.isIconified() || now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS,
-                    view.distance,
-                    config.maxFps(view.panel.getResolution(), window.isFocused())
+                    offScreen,
+                    isHost ? 0.0 : view.distance,
+                    fpsCap
             );
             if (surface == null || surface.isClosed()) {
                 return;
             }
 
-            surface.observePage();
-            sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
-
-            VideotronResolution resolution = view.panel.getResolution();
-            surface.resize(resolution.width(), resolution.height());
-            surface.setFrameRate(activity.fps());
-            surface.setPaused(activity.repaintPaused());
-            surface.setMediaPaused(activity.mediaPaused());
-            if (activity.mediaPaused()) {
-                return;
+            if (activeRole == SurfaceRole.MODE_B_HOST) {
+                if (!gamePaused && now - lastHeartbeatSentMs >= HOST_HEARTBEAT_INTERVAL_MS) {
+                    lastHeartbeatSentMs = now;
+                    CraftronServices.PLATFORM.sendToServer(
+                            new StreamActionPayload(pos, StreamActionPayload.Action.HOST_HEARTBEAT, activeEpoch));
+                }
+                // Shadow-sync Mode A state so failover/handoff preserves exact URL, timestamp, and scroll
+                surface.observePage();
+                if (sync != null) {
+                    sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
+                }
+                StreamQuality q = stream != null ? stream.quality() : StreamQuality.HD_720P30;
+                surface.resize(q.width(), q.height());
+                surface.setFrameRate(q.fps());
+                surface.setPaused(false);
+                surface.setMediaPaused(false);
+            } else if (activeRole == SurfaceRole.MODE_A) {
+                surface.observePage();
+                if (sync != null) {
+                    sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
+                }
+                VideotronResolution resolution = view.panel.getResolution();
+                surface.resize(resolution.width(), resolution.height());
+                surface.setFrameRate(activity.fps());
+                surface.setPaused(activity.repaintPaused());
+                surface.setMediaPaused(activity.mediaPaused());
+                if (activity.mediaPaused()) {
+                    return;
+                }
+            } else {
+                // MODE_B_VIEWER
+                surface.setMediaPaused(activity.mediaPaused());
+                if (activity.mediaPaused()) {
+                    return;
+                }
             }
 
             float gain = SpatialAudioCalculator.gain(
@@ -432,20 +629,20 @@ public final class VideotronClientManager {
         ) {
             long now = System.currentTimeMillis();
             BrowserStatus status = engine.status();
+            VideotronClientManager manager = VideotronClientManager.getInstance();
+            SyncStreamSessionPayload stream = manager.streamSession(pos);
+            SurfaceRole wantedRole = desiredRole(stream);
+            int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
 
-            if (live && powered && !gamePaused && status == BrowserStatus.READY) {
+            if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
+                closeSurface();
+            }
+
+            boolean canOpen = (live || wantedRole == SurfaceRole.MODE_B_HOST) && powered && status == BrowserStatus.READY
+                    && (!gamePaused || wantedRole == SurfaceRole.MODE_B_HOST);
+            if (canOpen) {
                 if (surface == null || surface.isClosed()) {
-                    try {
-                        CraftronConstants.LOGGER.info("Opening browser for Videotron at {}", pos.toShortString());
-                        surface = engine.createSurface(sharedUrl, resolution.width(), resolution.height());
-                        sync = new DisplaySync(Minecraft.getInstance().player.getUUID(), new SyncedBrowser(surface), this);
-                        surface.setColorAdjust(brightness.brightness(), brightness.contrast());
-                        appliedBrightness = brightness;
-                        appliedReloadNonce = reloadNonce;
-                        lastUploadedGen = -1L;
-                    } catch (Throwable t) {
-                        CraftronConstants.LOGGER.error("Failed to create browser surface at {}", pos, t);
-                    }
+                    openSurface(engine, wantedRole, stream, sharedUrl, resolution, brightness, reloadNonce);
                 } else {
                     if (brightness != appliedBrightness) {
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
@@ -453,7 +650,9 @@ public final class VideotronClientManager {
                     }
                     if (reloadNonce != appliedReloadNonce) {
                         surface.reload();
-                        sync.onReload();
+                        if (sync != null) {
+                            sync.onReload();
+                        }
                         appliedReloadNonce = reloadNonce;
                     }
                 }
@@ -492,6 +691,130 @@ public final class VideotronClientManager {
                     showingLiveFrame = hasLiveFrame;
                 }
             }
+        }
+
+        private void openSurface(
+                BrowserEngine engine,
+                SurfaceRole role,
+                SyncStreamSessionPayload stream,
+                String sharedUrl,
+                VideotronResolution resolution,
+                VideotronBrightness brightness,
+                int reloadNonce
+        ) {
+            try {
+                Minecraft mc = Minecraft.getInstance();
+                String dimId = mc.level != null ? mc.level.dimension().identifier().toString() : "minecraft:overworld";
+                String screenKey = VideotronStreamServer.screenWireKey(dimId, pos);
+                if (role == SurfaceRole.MODE_B_HOST && stream != null) {
+                    StreamQuality q = stream.quality();
+                    CraftronConstants.LOGGER.info("Opening isolated Mode B host browser at {} ({}, epoch {})",
+                            pos.toShortString(), q.label(), stream.hostEpoch());
+                    surface = engine.createIsolatedHostSurface(sharedUrl, q.width(), q.height());
+                    sync = new DisplaySync(mc.player.getUUID(), new SyncedBrowser(surface), this);
+                    appliedHostQuality = q;
+                    String relayHost = resolveRelayHost(stream.publicHostHint());
+                    hostStream = engine.startHostStream(
+                            surface,
+                            relayHost,
+                            stream.relayPort(),
+                            screenKey,
+                            stream.hostEpoch(),
+                            stream.sessionToken(),
+                            q.width(),
+                            q.height(),
+                            q.fps(),
+                            q.bitrateKbps(stream.maxBitrateKbps()),
+                            reason -> CraftronConstants.LOGGER.warn("Mode B host relay disconnected at {}: {}",
+                                    pos.toShortString(), reason)
+                    );
+                    activeRole = SurfaceRole.MODE_B_HOST;
+                    activeEpoch = stream.hostEpoch();
+                } else if (role == SurfaceRole.MODE_B_VIEWER && stream != null) {
+                    StreamQuality q = stream.quality();
+                    String relayHost = resolveRelayHost(stream.publicHostHint());
+                    int epoch = stream.hostEpoch();
+                    CraftronConstants.LOGGER.info("Connecting Mode B viewer stream at {} -> {}:{} (epoch {})",
+                            pos.toShortString(), relayHost, stream.relayPort(), epoch);
+                    surface = engine.createViewerStreamSurface(
+                            relayHost,
+                            stream.relayPort(),
+                            screenKey,
+                            epoch,
+                            stream.sessionToken(),
+                            q.width(),
+                            q.height(),
+                            createRemoteInputSink(epoch),
+                            (reason, connectFailed) -> {
+                                if (connectFailed) {
+                                    CraftronConstants.LOGGER.warn("Mode B relay unreachable at {} ({}); falling back to Mode A locally",
+                                            pos.toShortString(), reason);
+                                    localFallbackEpoch = epoch;
+                                    showHint(Component.translatable("message.craftron.stream.local_fallback"));
+                                    mc.execute(this::closeSurface);
+                                }
+                            }
+                    );
+                    surface.loadUrl(sharedUrl);
+                    sync = null;
+                    activeRole = SurfaceRole.MODE_B_VIEWER;
+                    activeEpoch = epoch;
+                } else {
+                    CraftronConstants.LOGGER.info("Opening browser for Videotron at {}", pos.toShortString());
+                    surface = engine.createSurface(sharedUrl, resolution.width(), resolution.height());
+                    sync = new DisplaySync(mc.player.getUUID(), new SyncedBrowser(surface), this);
+                    activeRole = SurfaceRole.MODE_A;
+                    activeEpoch = -1;
+                }
+                surface.setColorAdjust(brightness.brightness(), brightness.contrast());
+                appliedBrightness = brightness;
+                appliedReloadNonce = reloadNonce;
+                lastUploadedGen = -1L;
+            } catch (Throwable t) {
+                CraftronConstants.LOGGER.error("Failed to create browser surface at {}", pos, t);
+            }
+        }
+
+        private RemoteInputSink createRemoteInputSink(int epoch) {
+            return new RemoteInputSink() {
+                private void send(RelayInputPayload.Kind kind, int x, int y, int p1, int p2) {
+                    if (!VideotronClientManager.getInstance().allowModeBRemoteInput()) {
+                        return;
+                    }
+                    CraftronServices.PLATFORM.sendToServer(
+                            new RelayInputPayload(pos, epoch, kind, x, y, p1, p2, ""));
+                }
+
+                @Override
+                public void onMouseMove(int x, int y) {
+                    send(RelayInputPayload.Kind.MOUSE_MOVE, x, y, 0, 0);
+                }
+
+                @Override
+                public void onMouseButton(int x, int y, int button, boolean down, int clickCount) {
+                    send(down ? RelayInputPayload.Kind.MOUSE_DOWN : RelayInputPayload.Kind.MOUSE_UP, x, y, button, clickCount);
+                }
+
+                @Override
+                public void onMouseWheel(int x, int y, double deltaY) {
+                    send(RelayInputPayload.Kind.MOUSE_WHEEL, x, y, (int) Math.round(deltaY * 100.0), 0);
+                }
+
+                @Override
+                public void onCharTyped(char character) {
+                    send(RelayInputPayload.Kind.CHAR_TYPED, 0, 0, character, 0);
+                }
+
+                @Override
+                public void onKeyEvent(int awtKeyCode, int awtModifiers, boolean down) {
+                    send(down ? RelayInputPayload.Kind.KEY_DOWN : RelayInputPayload.Kind.KEY_UP, 0, 0, awtKeyCode, awtModifiers);
+                }
+
+                @Override
+                public void onNavigateHistory(boolean forward) {
+                    send(forward ? RelayInputPayload.Kind.NAV_FORWARD : RelayInputPayload.Kind.NAV_BACK, 0, 0, 0, 0);
+                }
+            };
         }
 
         private void uploadDirectToGpu(
@@ -559,11 +882,17 @@ public final class VideotronClientManager {
         }
 
         private void closeSurface() {
+            if (hostStream != null) {
+                hostStream.close();
+                hostStream = null;
+            }
             if (surface != null) {
                 surface.close();
                 surface = null;
                 sync = null;
             }
+            activeRole = SurfaceRole.MODE_A;
+            activeEpoch = -1;
         }
 
         @Override

@@ -1,0 +1,148 @@
+<!doctype html><meta charset="utf-8"><title>Craftron Viewer Decoder</title>
+<script>
+// Hidden WebCodecs VP8 + Opus decoder worker served from http://127.0.0.1:<port>/<token>/viewer.
+// Pulls decoded I420 back over WebSocket (reusing ArrayBuffers) with zero onPaint overhead, and plays spatialized WebAudio.
+const q = new URLSearchParams(location.search);
+const wsUrl = location.href.split('/viewer')[0].replace('http', 'ws') + '/' + q.get('socket');
+const delayMs = Number(q.get('delay')) || 90;
+const socket = new WebSocket(wsUrl);
+socket.binaryType = 'arraybuffer';
+
+const HEADER = 12; // int seq, int width, int height
+let offset = Infinity;
+let waiting = [];
+let posting = 0;
+const spareBySize = new Map();
+const seqByTs = new Map();
+const due = tsUs => tsUs / 1000 + offset + delayMs;
+
+const report = obj => { if (socket.readyState === 1) socket.send(JSON.stringify(obj)); };
+
+const video = new VideoDecoder({
+  output(frame) {
+    waiting.push(frame);
+    setTimeout(flushVideo, Math.max(0, due(frame.timestamp) - performance.now()));
+  },
+  error: e => report({error: 'video: ' + e})
+});
+
+function flushVideo() {
+  let newest = null;
+  while (waiting.length && due(waiting[0].timestamp) <= performance.now() + 4) {
+    if (newest) newest.close();
+    newest = waiting.shift();
+  }
+  if (!newest) return;
+  const seq = seqByTs.get(newest.timestamp) ?? 0;
+  for (const ts of seqByTs.keys()) { if (ts > newest.timestamp) break; seqByTs.delete(ts); }
+  sendI420(newest, seq);
+}
+
+async function sendI420(frame, seq) {
+  if (posting > 2 || socket.readyState !== 1) { frame.close(); return; }
+  posting++;
+  const w = frame.displayWidth || frame.codedWidth;
+  const h = frame.displayHeight || frame.codedHeight;
+  const cw = (w + 1) >> 1, ch = (h + 1) >> 1;
+  const yBytes = w * h, cBytes = cw * ch;
+  const total = HEADER + yBytes + 2 * cBytes;
+  let pool = spareBySize.get(total);
+  if (!pool) { pool = []; spareBySize.set(total, pool); }
+  const msg = pool.pop() ?? new ArrayBuffer(total);
+  try {
+    const view = new DataView(msg);
+    view.setUint32(0, seq, true);
+    view.setUint32(4, w, true);
+    view.setUint32(8, h, true);
+    const planes = [
+      {offset: HEADER, stride: w},
+      {offset: HEADER + yBytes, stride: cw},
+      {offset: HEADER + yBytes + cBytes, stride: cw}
+    ];
+    await frame.copyTo(new Uint8Array(msg), {layout: planes});
+    if (socket.readyState === 1) socket.send(msg);
+  } catch (e) {
+    report({error: 'copy: ' + e});
+  } finally {
+    frame.close();
+    posting--;
+    if (pool.length < 4) pool.push(msg);
+  }
+}
+
+const audio = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
+const gainNode = audio.createGain();
+const panNode = audio.createStereoPanner();
+gainNode.gain.value = 1.0;
+panNode.pan.value = 0.0;
+gainNode.connect(panNode).connect(audio.destination);
+
+let nextAudioStart = 0;
+const sound = new AudioDecoder({
+  output(data) {
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const buf = audio.createBuffer(data.numberOfChannels, data.numberOfFrames, data.sampleRate);
+    for (let c = 0; c < data.numberOfChannels; c++) {
+      data.copyTo(buf.getChannelData(c), {planeIndex: c, format: 'f32-planar'});
+    }
+    const target = audio.currentTime + (due(data.timestamp) - performance.now()) / 1000;
+    data.close();
+    // Smooth jitter: snap if drifted > 250ms, otherwise chain seamlessly to avoid clicks and late drops
+    let start = target;
+    if (Math.abs(nextAudioStart - target) < 0.25 && nextAudioStart >= audio.currentTime) {
+      start = nextAudioStart;
+    } else if (start < audio.currentTime + 0.01) {
+      start = audio.currentTime + 0.01;
+    }
+    nextAudioStart = start + buf.duration;
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.connect(gainNode);
+    src.start(start);
+  },
+  error: e => report({error: 'audio: ' + e})
+});
+sound.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 2});
+
+socket.onmessage = event => {
+  if (typeof event.data === 'string') {
+    const msg = JSON.parse(event.data);
+    if (msg.spatial) {
+      const now = audio.currentTime;
+      gainNode.gain.setTargetAtTime(msg.gain, now, 0.08);
+      panNode.pan.setTargetAtTime(msg.pan, now, 0.08);
+      if (msg.gain > 0 && audio.state === 'suspended') audio.resume().catch(() => {});
+    } else if (msg.decoder) {
+      video.configure({...msg.decoder, optimizeForLatency: true});
+    } else if (msg.reset) {
+      offset = Infinity;
+      nextAudioStart = 0;
+      while (waiting.length) waiting.shift().close();
+    }
+    return;
+  }
+  const head = new DataView(event.data);
+  const kind = head.getUint8(0);
+  const key = head.getUint8(1) === 1;
+  const seq = head.getUint32(4, true);
+  const tsUs = head.getFloat64(8, true);
+  const localDelta = performance.now() - tsUs / 1000;
+  // Reset offset if host epoch/clock jumped > 1.5s
+  if (offset === Infinity || Math.abs(localDelta - offset) > 1500) {
+    offset = localDelta;
+  } else {
+    offset = Math.min(offset, localDelta);
+  }
+  const data = new Uint8Array(event.data, 16);
+  if (kind === 1) {
+    if (video.state !== 'configured') return;
+    seqByTs.set(tsUs, seq);
+    video.decode(new EncodedVideoChunk({type: key ? 'key' : 'delta', timestamp: tsUs, data}));
+  } else if (kind === 2) {
+    if (sound.state !== 'configured') return;
+    sound.decode(new EncodedAudioChunk({type: 'key', timestamp: tsUs, data}));
+  }
+};
+
+socket.onopen = () => report({ready: true});
+</script>

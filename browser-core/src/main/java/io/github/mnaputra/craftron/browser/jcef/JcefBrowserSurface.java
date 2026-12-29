@@ -4,6 +4,8 @@ import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.PageState;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.browser.stream.StreamAudioTapScript;
+import org.cef.browser.CefPaintEvent;
 import org.cef.browser.CraftronOsrBrowser;
 
 import java.awt.event.MouseEvent;
@@ -33,6 +35,7 @@ final class JcefBrowserSurface implements BrowserSurface, CraftronOsrBrowser.Pag
     private final int maxFps;
     private final Consumer<JcefBrowserSurface> onClose;
     private final AtomicBoolean closed = new AtomicBoolean(false);
+    private volatile Consumer<String> streamAudioListener;
     private volatile String lastRequestedUrl;
     private volatile boolean paused;
     private volatile int frameRate;
@@ -251,8 +254,31 @@ final class JcefBrowserSurface implements BrowserSurface, CraftronOsrBrowser.Pag
         observeSentNanos = System.nanoTime() - OBSERVE_REFRESH_NANOS;
     }
 
+    CraftronOsrBrowser browser() {
+        return browser;
+    }
+
+    void addPaintListener(Consumer<CefPaintEvent> listener) {
+        browser.addOnPaintListener(listener);
+    }
+
+    void removePaintListener(Consumer<CefPaintEvent> listener) {
+        browser.removeOnPaintListener(listener);
+    }
+
+    void setStreamAudioListener(Consumer<String> listener) {
+        this.streamAudioListener = listener;
+    }
+
     @Override
     public void onPageMessage(String frameId, boolean mainFrame, String message) {
+        if (message != null && message.startsWith(StreamAudioTapScript.PREFIX)) {
+            Consumer<String> audioListener = this.streamAudioListener;
+            if (audioListener != null) {
+                audioListener.accept(message.substring(StreamAudioTapScript.PREFIX.length()));
+            }
+            return;
+        }
         PageReport report = PageReport.parse(message, System.nanoTime());
         if (report == null || reports.size() >= MAX_REPORTING_FRAMES && !reports.containsKey(frameId)) {
             return;

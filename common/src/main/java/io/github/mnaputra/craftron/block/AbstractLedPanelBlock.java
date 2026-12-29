@@ -2,6 +2,7 @@ package io.github.mnaputra.craftron.block;
 
 import io.github.mnaputra.craftron.client.CraftronClientHooks;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
+import io.github.mnaputra.craftron.network.VideotronStreamServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -58,6 +59,7 @@ public abstract class AbstractLedPanelBlock extends BaseEntityBlock {
     @Override
     protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+        VideotronStreamServer.onScreenBroken(level, pos);
         LedPanelMultiblockManager.rebuildAround(level, pos, state, null);
     }
 

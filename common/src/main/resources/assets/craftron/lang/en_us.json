@@ -48,5 +48,21 @@
   "message.craftron.denied.url": "Only operators may change what this screen shows.",
   "message.craftron.denied.control": "Only operators may control this screen.",
   "message.craftron.denied.preset": "Preset %s: %s",
-  "message.craftron.personal_page": "This page may involve your account, so only you can see it."
+  "message.craftron.personal_page": "This page may involve your account, so only you can see it.",
+  "screen.craftron.videotron.mode": "Sync: %s",
+  "screen.craftron.videotron.mode.a": "Mode A (Shared)",
+  "screen.craftron.videotron.mode.b": "Mode B (Live Stream)",
+  "screen.craftron.videotron.take_host": "Take Host",
+  "screen.craftron.videotron.yield_host": "Yield Host",
+  "screen.craftron.videotron.stream_status": "LIVE • Host: %s • %s",
+  "message.craftron.stream.disabled": "Mode B live streaming is disabled on this server (enable allowModeBStreaming in config/craftron-server.json).",
+  "message.craftron.stream.max_screens": "This server has reached its maximum number of Mode B hosted screens.",
+  "message.craftron.stream.enabled": "Mode B live stream started (Host: %s).",
+  "message.craftron.stream.disabled_notice": "Switched back to Mode A shared sync.",
+  "message.craftron.stream.new_host": "Mode B host changed to %s.",
+  "message.craftron.stream.host_left": "Host left — switched to %s.",
+  "message.craftron.stream.host_failover": "Host timed out — switched to %s.",
+  "message.craftron.stream.fallback_mode_a": "Host unavailable — switched back to Mode A sync.",
+  "message.craftron.stream.local_fallback": "Could not reach stream relay port — using Mode A locally.",
+  "message.craftron.stream.controlled_by": "Controlled by %s"
 }

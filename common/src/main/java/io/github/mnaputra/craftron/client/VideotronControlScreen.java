@@ -4,13 +4,17 @@ import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.browser.BrowserEngine;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.network.StreamActionPayload;
+import io.github.mnaputra.craftron.network.SyncStreamSessionPayload;
 import io.github.mnaputra.craftron.network.UpdateVideotronPayload;
 import io.github.mnaputra.craftron.platform.CraftronServices;
+import io.github.mnaputra.craftron.stream.SyncMode;
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
 import io.github.mnaputra.craftron.videotron.RedstoneMode;
 import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -20,22 +24,24 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
  * Full Videotron Remote Control GUI:
  * Navigation bar (Back / Forward / Reload / Home), URL entry, Resolution, Brightness/Contrast,
- * LED Dot-Matrix Grid Style, Master Volume, Mute, Power toggle, Redstone mode and presets, and direct
- * Keyboard Input Mode launcher.
+ * LED Dot-Matrix Grid Style, Master Volume, Mute, Power toggle, Redstone mode and presets,
+ * Mode B Live Stream toggle &amp; Take/Yield Host (when enabled by server), and Keyboard Input Mode launcher.
  */
 public class VideotronControlScreen extends Screen {
     private static final int PANEL_WIDTH = 340;
-    private static final int PANEL_HEIGHT = 230;
 
     private final LedPanelBlockEntity controller;
     private final BlockPos controllerPos;
     private final int screenWidthBlocks;
     private final int screenHeightBlocks;
+    private final boolean modeBEnabledOnServer;
 
     private final String openedUrl;
     private String enteredUrl;
@@ -55,6 +61,7 @@ public class VideotronControlScreen extends Screen {
         this.controllerPos = controller.getBlockPos();
         this.screenWidthBlocks = controller.getScreenWidth();
         this.screenHeightBlocks = controller.getScreenHeight();
+        this.modeBEnabledOnServer = VideotronClientManager.getInstance().allowModeBStreaming();
 
         this.openedUrl = VideotronClientManager.getInstance().currentUrl(controller);
         this.enteredUrl = openedUrl;
@@ -67,10 +74,15 @@ public class VideotronControlScreen extends Screen {
         this.redstoneMode = controller.getRedstoneMode();
     }
 
+    private int panelHeight() {
+        return modeBEnabledOnServer ? 256 : 230;
+    }
+
     @Override
     protected void init() {
+        int panelH = panelHeight();
         int left = (this.width - PANEL_WIDTH) / 2;
-        int top = (this.height - PANEL_HEIGHT) / 2;
+        int top = (this.height - panelH) / 2;
         int innerW = PANEL_WIDTH - 28;
         int halfW = (innerW - 6) / 2;
 
@@ -189,12 +201,52 @@ public class VideotronControlScreen extends Screen {
                         .build()
         );
 
-        // Row 7: Apply & Sync (full width primary CTA)
+        int applyY = top + 174;
+        if (modeBEnabledOnServer) {
+            SyncStreamSessionPayload stream = VideotronClientManager.getInstance().streamSession(controllerPos);
+            boolean modeBActive = stream != null && stream.mode() == SyncMode.MODE_B_HOST_STREAM;
+            UUID self = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID() : null;
+            boolean isHost = modeBActive && Objects.equals(self, stream.hostUuid());
+            int epoch = stream != null ? stream.hostEpoch() : 0;
+
+            this.addRenderableWidget(
+                    Button.builder(modeLabel(modeBActive), btn -> {
+                                StreamActionPayload.Action action = modeBActive
+                                        ? StreamActionPayload.Action.DISABLE_MODE_B
+                                        : StreamActionPayload.Action.ENABLE_MODE_B;
+                                CraftronServices.PLATFORM.sendToServer(new StreamActionPayload(controllerPos, action, epoch));
+                                onClose();
+                            })
+                            .bounds(left + 14, top + 170, halfW, 20)
+                            .build()
+            );
+            this.addRenderableWidget(
+                    Button.builder(Component.translatable(isHost
+                                    ? "screen.craftron.videotron.yield_host"
+                                    : "screen.craftron.videotron.take_host"), btn -> {
+                                StreamActionPayload.Action action = isHost
+                                        ? StreamActionPayload.Action.YIELD_HOST
+                                        : StreamActionPayload.Action.TAKE_HOST;
+                                CraftronServices.PLATFORM.sendToServer(new StreamActionPayload(controllerPos, action, epoch));
+                                onClose();
+                            })
+                            .bounds(left + 20 + halfW, top + 170, halfW, 20)
+                            .build()
+            );
+            applyY = top + 196;
+        }
+
+        // Apply & Sync (full width primary CTA)
         this.addRenderableWidget(
                 Button.builder(Component.translatable("screen.craftron.videotron.apply"), btn -> applyAndClose(changedUrl(), false))
-                        .bounds(left + 14, top + 174, innerW, 22)
+                        .bounds(left + 14, applyY, innerW, 22)
                         .build()
         );
+    }
+
+    private static Component modeLabel(boolean modeBActive) {
+        SyncMode mode = modeBActive ? SyncMode.MODE_B_HOST_STREAM : SyncMode.MODE_A_SHARED;
+        return Component.translatable("screen.craftron.videotron.mode", Component.translatable(mode.translationKey()));
     }
 
     private void navigateHistory(Consumer<BrowserSurface> direction) {
@@ -267,28 +319,44 @@ public class VideotronControlScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int panelH = panelHeight();
         int left = (this.width - PANEL_WIDTH) / 2;
-        int top = (this.height - PANEL_HEIGHT) / 2;
+        int top = (this.height - panelH) / 2;
 
-        graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xE60F172A);
+        graphics.fill(left, top, left + PANEL_WIDTH, top + panelH, 0xE60F172A);
         graphics.fill(left, top, left + PANEL_WIDTH, top + 2, 0xFF00E5B4);
 
         graphics.centeredText(this.font, this.title, this.width / 2, top + 8, 0xFFF8FAFC);
         graphics.text(this.font, Component.translatable("screen.craftron.videotron.url"), left + 14, top + 46, 0xFF94A3B8);
 
-        BrowserEngine engine = VideotronClientManager.getInstance().engine();
-        Component statusText = Component.translatable(
-                "screen.craftron.videotron.status",
-                engine.statusMessage(),
-                screenWidthBlocks,
-                screenHeightBlocks
-        );
-        graphics.centeredText(this.font, statusText, this.width / 2, top + 202, 0xFF38BDF8);
+        VideotronClientManager manager = VideotronClientManager.getInstance();
+        SyncStreamSessionPayload stream = manager.streamSession(controllerPos);
+        Component statusText;
+        int statusColor;
+        if (stream != null && stream.mode() == SyncMode.MODE_B_HOST_STREAM && stream.hostUuid() != null) {
+            statusText = Component.translatable(
+                    "screen.craftron.videotron.stream_status",
+                    stream.hostName(),
+                    stream.quality().label()
+            );
+            statusColor = 0xFF4ADE80;
+        } else {
+            BrowserEngine engine = manager.engine();
+            statusText = Component.translatable(
+                    "screen.craftron.videotron.status",
+                    engine.statusMessage(),
+                    screenWidthBlocks,
+                    screenHeightBlocks
+            );
+            statusColor = 0xFF38BDF8;
+        }
+        int statusY = modeBEnabledOnServer ? top + 224 : top + 202;
+        graphics.centeredText(this.font, statusText, this.width / 2, statusY, statusColor);
         graphics.centeredText(
                 this.font,
                 Component.translatable("screen.craftron.videotron.tip"),
                 this.width / 2,
-                top + 216,
+                statusY + 14,
                 0xFF94A3B8
         );
 

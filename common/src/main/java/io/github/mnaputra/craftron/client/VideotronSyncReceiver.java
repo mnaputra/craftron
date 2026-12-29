@@ -1,10 +1,12 @@
 package io.github.mnaputra.craftron.client;
 
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
+import io.github.mnaputra.craftron.network.HostRelayInputPayload;
 import io.github.mnaputra.craftron.network.SyncPagePayload;
 import io.github.mnaputra.craftron.network.SyncPlaybackPayload;
 import io.github.mnaputra.craftron.network.SyncRulesPayload;
 import io.github.mnaputra.craftron.network.SyncScrollPayload;
+import io.github.mnaputra.craftron.network.SyncStreamSessionPayload;
 import io.github.mnaputra.craftron.network.VideotronServer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -53,6 +55,18 @@ final class VideotronSyncReceiver implements CraftronClientHooks.SyncReceiver {
 
     @Override
     public void onRules(SyncRulesPayload payload) {
-        VideotronClientManager.getInstance().setNavigationRules(payload.rules());
+        VideotronClientManager manager = VideotronClientManager.getInstance();
+        manager.setNavigationRules(payload.rules());
+        manager.setStreamCapabilities(payload.allowModeBStreaming(), payload.allowModeBRemoteInput());
+    }
+
+    @Override
+    public void onStreamSession(SyncStreamSessionPayload payload) {
+        VideotronClientManager.getInstance().onStreamSession(payload);
+    }
+
+    @Override
+    public void onHostRelayInput(HostRelayInputPayload payload) {
+        VideotronClientManager.getInstance().applyHostRelayInput(payload);
     }
 }

@@ -9,6 +9,7 @@ import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import io.github.mnaputra.craftron.neoforge.client.CraftronNeoForgeClient;
 import io.github.mnaputra.craftron.network.CraftronNetwork;
 import io.github.mnaputra.craftron.network.VideotronServer;
+import io.github.mnaputra.craftron.network.VideotronStreamServer;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -26,6 +27,9 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -93,6 +97,17 @@ public final class CraftronNeoForge {
                 VideotronServer.onPlayerJoin(player);
             }
         });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                VideotronStreamServer.onPlayerDisconnect(player);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) ->
+                VideotronStreamServer.onServerStarted(event.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) ->
+                VideotronStreamServer.onServerStopping());
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
+                VideotronStreamServer.onServerTick(event.getServer()));
         if (dist == Dist.CLIENT) {
             CraftronNeoForgeClient.register(modEventBus);
         }

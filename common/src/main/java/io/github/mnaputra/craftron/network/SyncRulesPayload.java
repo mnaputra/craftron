@@ -12,7 +12,15 @@ import java.util.List;
 /**
  * Server-to-client on joining: the addresses screens may open here.
  */
-public record SyncRulesPayload(NavigationRules rules) implements CustomPacketPayload {
+public record SyncRulesPayload(
+        NavigationRules rules,
+        boolean allowModeBStreaming,
+        boolean allowModeBRemoteInput
+) implements CustomPacketPayload {
+    public SyncRulesPayload(NavigationRules rules) {
+        this(rules, false, true);
+    }
+
     public static final Type<SyncRulesPayload> TYPE = new Type<>(CraftronConstants.id("sync_rules"));
 
     /** Keeps the packet below Minecraft's limit of 1 MiB. */
@@ -24,8 +32,14 @@ public record SyncRulesPayload(NavigationRules rules) implements CustomPacketPay
                 buf.writeBoolean(payload.rules().blockPrivateNetworks());
                 writeDomains(buf, payload.rules().domainAllowlist());
                 writeDomains(buf, payload.rules().domainBlocklist());
+                buf.writeBoolean(payload.allowModeBStreaming());
+                buf.writeBoolean(payload.allowModeBRemoteInput());
             },
-            buf -> new SyncRulesPayload(new NavigationRules(buf.readBoolean(), readDomains(buf), readDomains(buf)))
+            buf -> new SyncRulesPayload(
+                    new NavigationRules(buf.readBoolean(), readDomains(buf), readDomains(buf)),
+                    buf.readBoolean(),
+                    buf.readBoolean()
+            )
     );
 
     private static void writeDomains(FriendlyByteBuf buf, List<String> domains) {
