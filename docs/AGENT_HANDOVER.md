@@ -77,7 +77,7 @@ craftron/
 │       ├── ResourceMonitor.java        # Memory/CPU of the game, Chromium and the computer; never on the render thread
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
-│           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
+│           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded shutdown
 │           ├── JcefBrowserSurface.java # BrowserSurface implementation
 │           ├── MediaPauseScript.java   # Pauses/resumes page media together with the game
 │           ├── PageReport.java         # Parses one (untrusted) message of PageSyncScript
@@ -183,6 +183,9 @@ craftron/
    - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
 10. **Closing & Focusing Native Browsers (`CraftronOsrBrowser`):**
    - `CefBrowser.close(true)` alone is vetoed by JCEF: the page stays alive and audible, `CefApp` never terminates, and the game process hangs on exit. Always use `closeForGood()`, and never close inside `onAfterCreated` (native crash).
+   - **Lock order at exit:** `CefApp.dispose()` locks the `CefApp` and then the browser map of each `CefClient`. A closing page (`CefClient.onBeforeClose` → `cleanupBrowser`) locks them the other way around, on the AWT event thread. Disposing on any other thread can therefore deadlock, and the process never ends. Dispose only through `JcefBrowserEngine.disposeAfterPages`, which waits (max 3 s) for all pages to close and then disposes in an AWT event of its own. Waiting for `onBeforeClose` alone is not enough, because JCEF takes these locks after calling it.
+   - For the same reason, do not use `CefAppBuilder.build()`: it adds a shutdown hook that calls `CefApp.dispose()` on its own thread. The engine calls `install()` and `CefInitializer.initialize()` instead, and has its own hook.
+   - This was reproduced and tested on Linux. Windows uses the same message pump on the AWT event thread. macOS pumps on the AppKit thread instead, so there the wait only makes the deadlock unlikely.
    - Forward `setFocus` only on changes; `CefClient.onGotFocus` calls it back and recurses until `StackOverflowError`.
    - `getUIComponent()` must not return `null`.
 11. **Detecting the Pause Menu:**
