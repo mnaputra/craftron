@@ -2,7 +2,10 @@ package io.github.mnaputra.craftron.videotron;
 
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
+import io.github.mnaputra.craftron.videotron.PanelProfile.Shape;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -11,6 +14,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ScreenPlacementTest {
     /** 6x4 south-facing wall spanning x 0..6, y 0..4 on the plane z = 1. */
     private static final ScreenPlacement SOUTH = ScreenPlacement.of(new IntPos(0, 0, 0), FaceBasis.SOUTH, 6, 4);
+
+    /** 2 panels facing south on z = 1, a sharp corner around x = 3, and 2 panels facing east; 3 blocks high. */
+    private static final ScreenPlacement CORNER = ScreenPlacement.of(new IntPos(0, 0, 0), List.of(
+            PanelProfile.flat(FaceBasis.SOUTH),
+            PanelProfile.flat(FaceBasis.SOUTH),
+            new PanelProfile(Shape.OUTER_CORNER, FaceBasis.SOUTH),
+            PanelProfile.flat(FaceBasis.EAST),
+            PanelProfile.flat(FaceBasis.EAST)
+    ), 3);
+
+    /** Half a circle around x = 1, z = 0, open to the south. */
+    private static final ScreenPlacement ALCOVE = ScreenPlacement.of(new IntPos(0, 0, -1), List.of(
+            new PanelProfile(Shape.INNER_CURVE, FaceBasis.SOUTH),
+            new PanelProfile(Shape.INNER_CURVE, FaceBasis.WEST)
+    ), 2);
 
     @Test
     void centerLiesOnTheGlowingFaceForWallsAndFloors() {
@@ -44,5 +62,41 @@ class ScreenPlacementTest {
         // Looking along +X from the middle: half of the wall is still in front of the camera
         assertFalse(SOUTH.isEntirelyBehind(3, 2, 6, 1, 0, 0));
         assertTrue(SOUTH.isEntirelyBehind(7, 2, 6, 1, 0, 0));
+    }
+
+    @Test
+    void centerOfABentScreenIsTheMiddleOfItsSurface() {
+        assertEquals(6, CORNER.length(), 1e-9);
+        assertEquals((1.5 * 3 + 3.0 * 3) / 6, CORNER.centerX(), 1e-9);
+        assertEquals(1.5, CORNER.centerY(), 1e-9);
+        assertEquals((1.0 * 3 - 0.5 * 3) / 6, CORNER.centerZ(), 1e-9);
+    }
+
+    @Test
+    void distanceFollowsTheSurfaceAroundTheCorner() {
+        assertEquals(2.0, CORNER.distanceTo(1, 1, 3), 1e-9);
+        assertEquals(2.0, CORNER.distanceTo(5, 1, -1), 1e-9);
+        assertEquals(Math.sqrt(8), CORNER.distanceTo(5, 1, 3), 1e-9);
+        assertEquals(5.0, CORNER.distanceTo(1, 7, 4), 1e-9); // 4 above the top, 3 in front
+
+        assertEquals(1.0, ALCOVE.distanceTo(1, 1, 0), 0.01); // Same distance to every point of the curve
+        assertEquals(0.5, ALCOVE.distanceTo(1, 1, -0.5), 0.01);
+    }
+
+    @Test
+    void bentScreenIsBehindOnlyWithAllOfItsPieces() {
+        // Looking away from the south side, but the east side reaches into view
+        assertFalse(CORNER.isEntirelyBehind(3.5, 1, -1, 0, 0, -1));
+        assertTrue(CORNER.isEntirelyBehind(3.5, 1, -2.5, 0, 0, -1));
+        assertFalse(CORNER.isEntirelyBehind(1, 1, 5, 0, 0, -1));
+        assertTrue(CORNER.isEntirelyBehind(1, 1, 5, 0, 0, 1));
+    }
+
+    @Test
+    void hiddenInnerCornerAloneStillHasASurface() {
+        ScreenPlacement alone = ScreenPlacement.of(
+                new IntPos(0, 0, 0), List.of(new PanelProfile(Shape.INNER_CORNER, FaceBasis.SOUTH)), 1);
+        assertEquals(1, alone.length(), 1e-9);
+        assertEquals(2, alone.distanceTo(0.5, 0.5, 3), 1e-9);
     }
 }

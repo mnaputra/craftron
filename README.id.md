@@ -36,6 +36,7 @@ Banyak mod browser di Minecraft berhenti terurus setiap kali versi game naik kar
 | Fitur | Keterangan |
 | :--- | :--- |
 | **Panel Multiblock 6 Arah** | Blok `craftron:led_panel` bisa dipasang di dinding (U/S/T/B), lantai, maupun plafon. Panel bersebelahan dengan arah hadap sama otomatis menyatu menjadi satu layar. |
+| **Layar Lengkung & Sudut** | `craftron:curved_led_panel` membelokkan layar melewati sudut 90°, sepanjang lengkungan, atau mengelilingi pilar. Bentuknya menyesuaikan sendiri dengan panel di sebelahnya, dan halaman web menyambung tanpa celah. Jongkok saat memasang untuk sudut tajam. |
 | **Chromium Langsung di Dunia Game** | Menjalankan halaman web dan video lewat JCEF `152.0.6` (`640x360`, `1280x720`, `1920x1080`, `1024x1024`, `1680x720`) dengan layar unlit yang tetap cerah siang/malam, 4 preset kecerahan, dan opsi grid piksel LED SMD. |
 | **Interaksi Langsung** | Arahkan crosshair ke layar untuk memunculkan kursor, klik kanan dengan tangan kosong untuk menekan tombol atau video, dan gulir halaman langsung dari dalam game. |
 | **Remote Videotron & Mode Ketik** | Item `craftron:videotron_remote` bekerja dari dekat maupun jarak hingga 24 blok (Kembali, Maju, Muat Ulang, Beranda, URL, Resolusi, Kecerahan, Grid LED, Volume, Bisu, Daya) serta mendukung Mode Keyboard transparan untuk mengetik langsung. |
@@ -67,7 +68,7 @@ Banyak mod browser di Minecraft berhenti terurus setiap kali versi game naik kar
 | **M2: Interaksi & Remote** | `0.2.1` | Selesai | Upload GPU langsung + dirty rect, anti-culling multiblock, LUT kecerahan, grid LED halus, klik/scroll raycast, Mode Ketik, item Remote |
 | **M3: Audio Spasial & Budget** | `0.3.1` | Dirilis | Redaman jarak & stereo pan, volume/mute per layar, FPS adaptif, batas Chromium aktif, jeda menu pause & pixel pipeline double-buffered |
 | **M4: Multiplayer & Redstone** | `0.4.2` | Dirilis | Sync URL/video/scroll 2 arah (Mode A), isolasi iklan, proteksi SSRF/domain, hak akses, Redstone, preset 1–15, kunci profil & throttling unfocused/log resource |
-| **M5: Layar Lengkung & Sudut** | `0.5.0` | Rencana | Panel LED lengkung cekung/cembung dan layar sudut 90° dengan pemetaan UV menyambung |
+| **M5: Layar Lengkung & Sudut** | `0.5.0` | Tahap review | Panel lengkung yang menyesuaikan bentuk sendiri untuk sudut luar bulat/tajam, sudut dalam, lengkungan & pilar, satu halaman menyambung, hover/klik/scroll akurat |
 | **M6: Host Streaming (Mode B)** | `0.6.0` | Rencana | Mode opsional streaming 1 browser VP8/Opus lewat host-relay & port khusus (setelah uji spike) |
 
 ---
