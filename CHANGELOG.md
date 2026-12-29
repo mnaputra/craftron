@@ -9,13 +9,17 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Planned
+- **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
+
+---
+
+## [0.6.2] - 2026-12-29
+
 ### Fixed
 - **Mode B LAN Relay Resolution (`VideotronClientManager`):** Resolve the relay host from Minecraft's live Netty connection (`InetSocketAddress`) instead of raw `ServerData.ip` string parsing, automatically map same-machine LAN addresses to `127.0.0.1` (bypassing Windows Firewall / IPv6 scope ID failures), retry `127.0.0.1` once for LAN servers, and show a clear chat diagnostic if the relay port is genuinely unreachable.
 - **Mode B Opus Audio on 44.1 kHz Devices (`SpatialAudioScript` & `StreamAudioTapScript`):** Prefer a 48 kHz `AudioContext` (with fallback) and configure `AudioEncoder` from actual `AudioData.sampleRate` & channel count so Windows 44.1 kHz audio devices stream Opus cleanly.
 - **Mode B Encoder & Worker Stability (`encoder.html`, `JcefBrowserEngine`):** Always send frame `ack(seq)` in a `finally` block so `VideoFrame` errors can never stall the host push loop, and log internal worker console errors directly to the game log.
-
-### Planned
-- **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 
 ---
 
@@ -236,7 +240,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/mnaputra/craftron/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/mnaputra/craftron/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mnaputra/craftron/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/mnaputra/craftron/compare/v0.5.1...v0.5.2
