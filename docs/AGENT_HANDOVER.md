@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.5.0+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.5.1+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.5.0`)
+## 1. Current Project State (As of `v0.5.1`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -40,10 +40,10 @@
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
   - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
   - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
-- **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
+- **Milestone 5 (`v0.5.0`) & Patch (`v0.5.1`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
   - `craftron:curved_led_panel` block with stair-like self-fitting shapes (outer sharp/round corners, inner corners, hollow curves, 45° diagonals, closed pillars), continuous strip topology (`CurvedMultiblockSolver` / `ColumnPath` / `PanelSegment`), multi-facet rendering, surface-distributed spatial audio, and multi-segment 3D raycast (`§3.14`).
   - Bundled fixes in `v0.5.0`: explicit JCEF native startup failure reporting & fast shutdown (PR #9), Linux/macOS scroll direction fix (`WheelRotation`, PR #10), and NeoForge `iconFile`/`bannerFile` metadata fix (PR #11).
-  - Post-`v0.5.0` on `develop`: resolution-change black-bar/letterbox repaint fix (PR #12, queued for `v0.5.1`).
+  - Released in `v0.5.1`: resolution-change black-bar/letterbox repaint fix (`CraftronOsrBrowser.resizeViewport` + `VideotronClientManager`, PR #12).
   - **QA:** Full M5 checklist (Sections 1–9) signed off by Naufal ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)).
 
 ### Next Up

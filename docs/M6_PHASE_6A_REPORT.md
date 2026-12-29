@@ -122,6 +122,7 @@ CPU in percent of one core, on top of the page itself. Where paths are close: me
 
 Reading the tables:
 
+- The gate counts the setup that is used for the pages, with one layer: 61%. The highest value in the table is 64%, for two layers and for painting in the viewer. That is just below the target of 65%.
 - CPU use of the same setup differs by up to a tenth of a core between runs, so smaller differences mean nothing.
 - "Longest gap" of about 260 ms is the clip starting over, and about 1 s is the article's own pause between scrolling. Neither comes from streaming.
 - The first four rows of both stream tables compare ways to get decoded pictures out of the viewer's Chromium. The host does the same in all of them.
@@ -138,11 +139,11 @@ Reading the tables:
 
 1. **Push frames as I420 over a WebSocket on 127.0.0.1.** The CEF scheme handler costs more than twice as much, because JCEF hands over the data in small pieces, and DevTools needs base64 and does not keep up with 30 FPS. JCEF offers no shared memory. An HTTP stream is no cheaper than a WebSocket and needs a second connection. BGRA and I420 cost the same CPU, but I420 moves 41 instead of 111 MB per second.
 2. **`about:blank` does not work** for the hidden pages, contrary to spec §3: WebCodecs only exists in secure contexts. Pages served from `http://127.0.0.1:<port>/<random token>/` are secure contexts. The token matters because any web page can reach local ports.
-3. **The viewer page should not paint.** Reading decoded pictures through `onPaint` needs the least CPU, but without a graphics card Chromium then keeps up to 128 full pictures (450 MB). Sending them back over the WebSocket stays below the limit, and one page can decode several screens. Buffers must be reused there, but not with HTTP requests, where the page once grew beyond 1.5 GB.
+3. **The viewer page should not paint.** Reading decoded pictures through `onPaint` needs the least CPU, but without a graphics card Chromium then keeps up to 128 full pictures (450 MB). Sending them back over the WebSocket stays below the limit. That was measured with one screen; memory for several screens in one page is still to be measured. Buffers must be reused there, but not with HTTP requests, where the page once grew beyond 1.5 GB.
 4. **Encode VP8 with two temporal layers (`L1T2`)** and let the relay drop frames of the upper layer first. The spec's ring buffer that jumps to the next keyframe is still needed as a second step, but alone it turns 20% loss into a slideshow. `KeyframeGate` tells harmless from harmful gaps by a counter in each packet.
 5. **Let viewers ask for a keyframe** instead of waiting up to 2 s, limited to one request per 500 ms for all viewers of a screen together.
 6. **Sound leaves the page through `craftronQuery`**, not through a socket: a site's content security policy may forbid connections. Opus is small enough for that.
-7. **`captureStream()` finds media without CORS reliably.** It throws a `SecurityError` for exactly the media Web Audio would silence, also after redirects, and does not touch playback. `SpatialAudioScript` compares addresses only and misses redirects, so such media is silent today, also without streaming. That is a separate bug.
+7. **`captureStream()` finds media without CORS reliably.** It throws a `SecurityError` for exactly the media Web Audio would silence, also after redirects, and does not touch playback. Ask only once the media has loaded (`readyState >= 2`), because before that it refuses nothing. `SpatialAudioScript` compares addresses only and misses redirects, so such media is silent today, also without streaming. That is a separate bug.
 8. **Sound made by a page itself with Web Audio** (many browser games) is not in any `<video>` or `<audio>` element, so this tap does not hear it. Phase 6B should decide whether to tap `AudioContext.destination` too.
 9. **A page at rest still costs bandwidth** because of the keyframe every 2 s. With item 5, keyframes on request and a longer interval would do.
 

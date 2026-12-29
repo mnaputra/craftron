@@ -19,7 +19,7 @@ cd /d "%USERPROFILE%\Downloads"
 ```
 
 ```bat
-"%APPDATA%\.minecraft\runtime\java-runtime-epsilon\windows\java-runtime-epsilon\bin\java.exe" -jar craftron-stream-bench-0.5.0.jar --youtube --chromium="%APPDATA%\.minecraft\versions\NeoForge 26.4.1\craftron\jcef-bundle"
+"%APPDATA%\.minecraft\runtime\java-runtime-epsilon\windows\java-runtime-epsilon\bin\java.exe" -jar craftron-stream-bench-0.5.1.jar --youtube --chromium="%APPDATA%\.minecraft\versions\NeoForge 26.4.1\craftron\jcef-bundle"
 ```
 
 - Java yang dipakai adalah Java 25 bawaan launcher. `--chromium` memakai Chromium yang sudah diunduh mod; tanpa opsi itu, benchmark mengunduhnya sendiri ke `Downloads\craftron-bench`.
