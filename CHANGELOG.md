@@ -14,6 +14,13 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ---
 
+## [0.6.3] - 2026-12-29
+
+### Fixed
+- **Mode B Host HiDPI / Paint Size Scaling (`StreamI420` & `HostStreamPublisher`):** Scale painted host frames into the active stream resolution instead of dropping frames when Windows display scaling (125%/150%) or a resize emits a non-1280×720 buffer, retry initial repaint until the first keyframe is published, and log every stage (`first paint`, `first push`, `first ack`, `first keyframe`, and uncaught errors).
+
+---
+
 ## [0.6.2] - 2026-12-29
 
 ### Fixed
@@ -240,7 +247,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/mnaputra/craftron/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/mnaputra/craftron/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/mnaputra/craftron/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mnaputra/craftron/compare/v0.5.2...v0.6.0

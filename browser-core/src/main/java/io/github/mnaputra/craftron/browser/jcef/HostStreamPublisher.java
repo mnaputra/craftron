@@ -204,66 +204,102 @@ final class HostStreamPublisher implements HostStreamHandle {
         }
     }
 
+    private volatile boolean loggedFirstPaint;
+    private volatile boolean loggedFirstPush;
+    private volatile boolean loggedFirstAck;
+
     private void onHostPaint(CefPaintEvent event) {
         if (closed || event.getPopup()) {
             return;
         }
-        int w = event.getWidth();
-        int h = event.getHeight();
-        if (w != streamWidth || h != streamHeight) {
-            return;
-        }
-        long ptsUs = (System.nanoTime() - epochNanos) / 1000L;
-        ByteBuffer bgra = event.getRenderedFrame();
-        Rectangle[] dirty = event.getDirtyRects();
-        synchronized (frameLock) {
-            if (i420.width() != w || i420.height() != h) {
-                i420 = new StreamI420(w, h);
-                sendBuf = ByteBuffer.allocateDirect(WS_HEADER + StreamI420.byteCount(w, h))
-                        .order(ByteOrder.LITTLE_ENDIAN);
-                firstFrame = true;
+        try {
+            int w = event.getWidth();
+            int h = event.getHeight();
+            ByteBuffer bgra = event.getRenderedFrame();
+            if (w <= 0 || h <= 0 || bgra == null) {
+                return;
             }
-            i420.updateFromBgra(bgra, firstFrame ? null : dirty);
-            firstFrame = false;
-            latestPtsUs = ptsUs;
-            fresh = true;
-            frameLock.notifyAll();
+            int targetW = streamWidth;
+            int targetH = streamHeight;
+            if (!loggedFirstPaint) {
+                loggedFirstPaint = true;
+                LOGGER.info("Mode B host received first paint ({}x{}, target {}x{})", w, h, targetW, targetH);
+            }
+            long ptsUs = (System.nanoTime() - epochNanos) / 1000L;
+            Rectangle[] dirty = event.getDirtyRects();
+            synchronized (frameLock) {
+                if (i420.width() != targetW || i420.height() != targetH) {
+                    i420 = new StreamI420(targetW, targetH);
+                    sendBuf = ByteBuffer.allocateDirect(WS_HEADER + StreamI420.byteCount(targetW, targetH))
+                            .order(ByteOrder.LITTLE_ENDIAN);
+                    firstFrame = true;
+                }
+                if (w == targetW && h == targetH) {
+                    i420.updateFromBgra(bgra, firstFrame ? null : dirty);
+                } else {
+                    i420.updateFromBgraScaled(bgra, w, h);
+                }
+                firstFrame = false;
+                latestPtsUs = ptsUs;
+                fresh = true;
+                frameLock.notifyAll();
+            }
+        } catch (Throwable t) {
+            LOGGER.error("Mode B host onHostPaint error", t);
         }
     }
 
     private void pushLoop() {
-        while (!closed) {
-            LocalStreamBridge.WsConnection ws = encoderSocket;
-            synchronized (frameLock) {
-                while (!closed && (ws == null || !encoderReady || !fresh || inFlight >= MAX_IN_FLIGHT)) {
-                    try {
-                        frameLock.wait(250);
-                    } catch (InterruptedException e) {
+        long lastRepaintPokeNanos = 0L;
+        try {
+            while (!closed) {
+                LocalStreamBridge.WsConnection ws = encoderSocket;
+                synchronized (frameLock) {
+                    while (!closed && (ws == null || !encoderReady || !fresh || inFlight >= MAX_IN_FLIGHT)) {
+                        if (encoderReady && !fresh && !loggedFirstKeyframe) {
+                            long nowNanos = System.nanoTime();
+                            if (nowNanos - lastRepaintPokeNanos >= 500_000_000L) {
+                                lastRepaintPokeNanos = nowNanos;
+                                hostSurface.browser().requestRepaint();
+                            }
+                        }
+                        try {
+                            frameLock.wait(250);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                        ws = encoderSocket;
+                    }
+                    if (closed) {
                         return;
                     }
-                    ws = encoderSocket;
+                    fresh = false;
+                    inFlight++;
+                    sendBuf.clear();
+                    sendBuf.putInt(0, inFlight);
+                    sendBuf.putInt(4, keyframeWanted ? 1 : 0);
+                    sendBuf.putDouble(8, latestPtsUs);
+                    sendBuf.position(WS_HEADER);
+                    i420.writeTo(sendBuf);
+                    sendBuf.flip();
+                    keyframeWanted = false;
                 }
-                if (closed) {
-                    return;
+                try {
+                    int bytes = sendBuf.remaining();
+                    ws.sendBinary(sendBuf);
+                    if (!loggedFirstPush) {
+                        loggedFirstPush = true;
+                        LOGGER.info("Mode B host pushed first I420 frame to encoder ({} bytes)", bytes);
+                    }
+                } catch (IOException e) {
+                    LOGGER.warn("Mode B host failed to push frame to encoder: {}", e.getMessage());
+                    synchronized (frameLock) {
+                        inFlight = Math.max(0, inFlight - 1);
+                    }
                 }
-                fresh = false;
-                inFlight++;
-                sendBuf.clear();
-                sendBuf.putInt(0, inFlight);
-                sendBuf.putInt(4, keyframeWanted ? 1 : 0);
-                sendBuf.putDouble(8, latestPtsUs);
-                sendBuf.position(WS_HEADER);
-                i420.writeTo(sendBuf);
-                sendBuf.flip();
-                keyframeWanted = false;
             }
-            try {
-                ws.sendBinary(sendBuf);
-            } catch (IOException e) {
-                synchronized (frameLock) {
-                    inFlight = Math.max(0, inFlight - 1);
-                }
-            }
+        } catch (Throwable t) {
+            LOGGER.error("Mode B host pushLoop crashed", t);
         }
     }
 
@@ -298,6 +334,10 @@ final class HostStreamPublisher implements HostStreamHandle {
         ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
         byte kind = buf.get(0);
         if (kind == 2) {
+            if (!loggedFirstAck) {
+                loggedFirstAck = true;
+                LOGGER.info("Mode B host received first ack from encoder");
+            }
             synchronized (frameLock) {
                 inFlight = Math.max(0, inFlight - 1);
                 frameLock.notifyAll();
