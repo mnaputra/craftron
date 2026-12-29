@@ -22,6 +22,9 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
+### Fixed
+- **Chromium start failures are reported:** when Chromium cannot start, the engine now shows as failed with a message and logs likely causes. Before, it claimed to be ready while every screen stayed on the standby image, and quitting the game waited 5 seconds for it.
+
 ---
 
 ## [0.4.2] - 2026-12-29
