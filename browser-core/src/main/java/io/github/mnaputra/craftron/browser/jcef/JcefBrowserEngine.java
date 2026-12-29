@@ -10,7 +10,9 @@ import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.CefInitializationException;
 import me.friwi.jcefmaven.EnumProgress;
+import me.friwi.jcefmaven.IProgressHandler;
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
+import me.friwi.jcefmaven.impl.step.init.CefInitializer;
 import org.cef.CefApp;
 import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
@@ -31,7 +33,9 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -39,6 +43,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.swing.SwingUtilities;
 
 /**
  * Production {@link BrowserEngine} powered by JCEF ({@code me.friwi:jcefmaven}).
@@ -49,9 +55,13 @@ public final class JcefBrowserEngine implements BrowserEngine {
     private static final Logger LOGGER = LoggerFactory.getLogger("Craftron/JCEF");
     /** Must stay well below the 15 s after which Minecraft's ClientShutdownWatchdog fires. */
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
+    /** The part of {@link #SHUTDOWN_TIMEOUT_SECONDS} that pages get to close before Chromium is disposed anyway. */
+    private static final long PAGE_CLOSE_TIMEOUT_MILLIS = 3_000L;
 
     private final AtomicBoolean startTriggered = new AtomicBoolean(false);
     private final Set<JcefBrowserSurface> activeSurfaces = ConcurrentHashMap.newKeySet();
+    /** One per native page, from its creation until Chromium has closed it, which is later than its surface. */
+    private final Set<CompletableFuture<Void>> openPages = ConcurrentHashMap.newKeySet();
     private final ExecutorService initExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Craftron-JCEF-Init");
         t.setDaemon(true);
@@ -98,7 +108,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
                     LOGGER.info("Using custom CEF bundle directory: {}", installDir);
                 }
 
-                builder.setProgressHandler((state, percent) -> {
+                IProgressHandler progressHandler = (state, percent) -> {
                     float normalized = percent < 0 ? Math.max(0.05f, downloadProgress) : Math.max(0f, Math.min(1f, percent / 100.0f));
                     BrowserStatus mapped = (state == EnumProgress.INITIALIZING || state == EnumProgress.INITIALIZED)
                             ? BrowserStatus.INITIALIZING
@@ -112,7 +122,8 @@ public final class JcefBrowserEngine implements BrowserEngine {
                         case INITIALIZED -> "Chromium ready";
                     };
                     updateState(mapped, normalized, msg, listener);
-                });
+                };
+                builder.setProgressHandler(progressHandler);
 
                 CefSettings settings = builder.getCefSettings();
                 settings.windowless_rendering_enabled = true;
@@ -143,7 +154,11 @@ public final class JcefBrowserEngine implements BrowserEngine {
                     }
                 });
 
-                CefApp app = builder.build();
+                // Not builder.build(): it also adds a shutdown hook that disposes Chromium on a thread of its own,
+                // which can deadlock while pages close (see disposeAfterPages). Our own hook does it instead.
+                builder.install();
+                progressHandler.handleProgress(EnumProgress.INITIALIZING, EnumProgress.NO_ESTIMATION);
+                CefApp app = CefInitializer.initialize(installDir.toFile(), builder.getJcefArgs(), settings);
                 CefClient client = app.createClient();
                 requireInitialized(CefApp.getState(), profile.path());
                 client.addLifeSpanHandler(new LifeSpanHandler());
@@ -228,6 +243,9 @@ public final class JcefBrowserEngine implements BrowserEngine {
                 osrBrowser, frameBuffer, safeUrl, fps, activeSurfaces::remove);
         activeSurfaces.add(surface);
         osrBrowser.setPageListener(surface);
+        CompletableFuture<Void> nativeClosed = osrBrowser.nativeClosed();
+        openPages.add(nativeClosed);
+        nativeClosed.thenRun(() -> openPages.remove(nativeClosed));
         osrBrowser.createImmediately();
         return surface;
     }
@@ -304,7 +322,6 @@ public final class JcefBrowserEngine implements BrowserEngine {
         }
         activeSurfaces.clear();
 
-        CefClient clientToDispose = this.cefClient;
         CefApp appToDispose = this.cefApp;
         this.cefClient = null;
         this.cefApp = null;
@@ -312,18 +329,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
         // CefApp only terminates once every browser has closed. Waiting for it (bounded) matters: until then
         // JCEF keeps the AWT event thread, and with it the whole game process, alive.
         if (appToDispose != null) {
-            Thread disposeThread = new Thread(() -> {
-                try {
-                    if (clientToDispose != null) {
-                        clientToDispose.dispose();
-                    }
-                    appToDispose.dispose();
-                } catch (Throwable t) {
-                    LOGGER.warn("Failed to dispose Chromium", t);
-                }
-            }, "Craftron-JCEF-Dispose");
-            disposeThread.setDaemon(true);
-            disposeThread.start();
+            disposeAfterPages(openPages, PAGE_CLOSE_TIMEOUT_MILLIS, appToDispose::dispose);
             try {
                 if (!terminated.await(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                     LOGGER.warn("Chromium did not terminate within {} s", SHUTDOWN_TIMEOUT_SECONDS);
@@ -333,5 +339,25 @@ public final class JcefBrowserEngine implements BrowserEngine {
             }
         }
         initExecutor.shutdownNow();
+    }
+
+    /**
+     * Runs {@code dispose} on the AWT event thread as soon as all pages have closed, or after the timeout.
+     *
+     * <p>Never call {@link CefApp#dispose()} on another thread: it locks the {@link CefApp} and then the browser map of
+     * each {@link CefClient}, while a closing page makes the client lock its map and then the {@link CefApp}. JCEF
+     * handles closing pages on the AWT event thread, so events there cannot run into each other. Waiting for the pages
+     * alone does not help, because the client takes its locks only after it has reported the page as closed.
+     */
+    static CompletableFuture<Void> disposeAfterPages(
+            Collection<CompletableFuture<Void>> pages, long timeoutMillis, Runnable dispose
+    ) {
+        return CompletableFuture.allOf(pages.toArray(CompletableFuture[]::new))
+                .completeOnTimeout(null, timeoutMillis, TimeUnit.MILLISECONDS)
+                .thenRunAsync(dispose, SwingUtilities::invokeLater)
+                .exceptionally(t -> {
+                    LOGGER.warn("Failed to dispose Chromium", t);
+                    return null;
+                });
     }
 }

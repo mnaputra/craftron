@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- Quitting the game while a web page is open no longer hangs now and then. Two threads could wait for each other forever while Chromium shut down, so the game process never ended. Quitting while a page is still opening could crash instead, which is fixed as well.
+
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
