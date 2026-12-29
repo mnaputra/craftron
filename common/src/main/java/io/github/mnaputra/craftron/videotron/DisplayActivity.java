@@ -8,28 +8,22 @@ package io.github.mnaputra.craftron.videotron;
  * @param fps           repaint rate while repainting is not paused
  */
 public record DisplayActivity(boolean mediaPaused, boolean repaintPaused, int fps) {
-    private static final int HIGH_RES_PIXELS = 1280 * 720;
-
     /**
-     * @param maxFps        frame rate cap up to 1280x720
-     * @param maxFpsHighRes frame rate cap above that
+     * @param outOfSight nobody can see the screen, wherever it is
+     * @param maxFps     frame rate cap
      */
     public static DisplayActivity evaluate(
             boolean gamePaused,
             boolean powered,
             boolean outOfSight,
             double distance,
-            VideotronResolution resolution,
-            int maxFps,
-            int maxFpsHighRes
+            int maxFps
     ) {
         int distanceFps = AdaptiveFrameRate.forDistance(distance);
-        boolean highRes = resolution.width() * resolution.height() > HIGH_RES_PIXELS;
-        int cap = highRes ? Math.min(maxFps, maxFpsHighRes) : maxFps;
         return new DisplayActivity(
                 gamePaused,
                 gamePaused || !powered || outOfSight || distanceFps == AdaptiveFrameRate.PAUSED_FPS,
-                Math.min(distanceFps, cap)
+                Math.min(distanceFps, maxFps)
         );
     }
 

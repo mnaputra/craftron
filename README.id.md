@@ -99,6 +99,14 @@ File dibuat otomatis di `.minecraft/config/craftron-client.json` (restart game s
 | `maxActiveBrowsers` | `8` | `1`–`32` | Jumlah maksimal layar dengan Chromium aktif; selebihnya membeku di frame terakhir |
 | `maxRenderFps` | `30` | `5`–`30` | Batas FPS layar hingga 1280x720 |
 | `maxRenderFpsHighRes` | `24` | `5`–`30` | Batas FPS layar di atas 1280x720 |
+| `unfocusedRenderFps` | `15` | `5`–`30` | Batas FPS semua layar selama Anda memakai jendela lain |
+| `resourceLogSeconds` | `0` | `0`, `10`–`3600` | Jeda (detik) antar baris `[Resources]` di `logs/latest.log`; `0` mematikannya |
+
+#### Jika Game Tersendat
+
+- **Jangan memberi game terlalu banyak RAM.** Java memenuhi jatah dari launcher (`-Xmx`) dulu sebelum membersihkannya, sehingga Chromium dan Windows kekurangan. 3–4 GB sudah cukup untuk Minecraft dengan mod ini; dua game di satu PC butuh dua kalinya. Log memberi peringatan jika jatahnya lebih dari separuh RAM komputer.
+- Isi `resourceLogSeconds` dengan `30` untuk melihat ke mana RAM dan CPU terpakai. "Java heap used" yang naik lalu turun lagi itu normal. Kebocoran terlihat dari angka yang tetap makin tinggi setelah tiap penurunan, atau proses Chromium yang terus bertambah. RAM milik Chromium terlihat di Task Manager dengan nama `jcef_helper`.
+- Turunkan resolusi layar atau `maxRenderFps`, dan batasi FPS game di pengaturan video.
 
 ### Pengaturan Server
 

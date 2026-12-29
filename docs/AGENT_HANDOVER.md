@@ -67,6 +67,7 @@ craftron/
 │       ├── DirtyRegion.java            # Up to 8 separate changed rectangles, full frame above 55%
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
 │       ├── ProfileDirectory.java       # Claims a Chromium profile directory for this game process
+│       ├── ResourceMonitor.java        # Memory/CPU of the game, Chromium and the computer; never on the render thread
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
@@ -88,6 +89,7 @@ craftron/
 │       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
 │       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
 │       │   ├── McKeyMapper.java                # MC 26.4.1 InputConstants (SDL3 scancodes) -> AWT KeyEvent
+│       │   ├── ResourceLog.java                # Optional [Resources] log lines and the launcher memory warning
 │       │   ├── VideotronClientManager.java     # BrowserEngine <-> GPU manager; tickSessions() = budget, FPS, audio
 │       │   ├── VideotronControlScreen.java     # Full Remote Control GUI (Nav, URL, Res, Power, Brightness, Grid)
 │       │   ├── VideotronInteractionManager.java# Crosshair hover tracking, click, and scroll dispatch
