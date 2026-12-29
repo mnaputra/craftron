@@ -9,8 +9,17 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added (Milestone 5 — Curved & Corner Screens)
+- **Curved LED Videotron Panel** (`craftron:curved_led_panel`): joins walls of ordinary panels into one screen that goes around a corner or along a curve. The page, the LED grid, and the cursor run on without a seam. Craft it from three LED panels in an L shape.
+- The panel turns and shapes itself to fit its neighbors, like stairs do: round or sharp outer corners (sneak while placing for a sharp one), inner corners, hollow curves, and 45° pieces. Diagonal rows make wide curves, and a closed ring makes a round pillar.
+- Clicking, scrolling, redstone, presets, shared pages, `maxScreenWidth`/`maxScreenHeight`, and the reach check work on every part of a bent screen. Its width counts panels along the wall.
+
+### Changed
+- Stereo sound follows the whole surface of a screen instead of its middle, so a screen that surrounds the player does not lean to one side. Flat screens sound the same as before.
+
+Worlds from `0.4.x` open unchanged: two flat panels still only join in a straight line, and flat screens are saved exactly as before.
+
 ### Planned
-- **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
 ---
