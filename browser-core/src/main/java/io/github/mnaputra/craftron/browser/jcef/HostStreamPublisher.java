@@ -186,8 +186,8 @@ final class HostStreamPublisher implements HostStreamHandle {
         hostSurface.addPaintListener(paintListener);
         hostSurface.setStreamAudioListener(audioListener);
 
-        Thread.ofVirtual().name("Craftron-HostPush-" + wsRoute).start(this::pushLoop);
-        this.audioInjector = Thread.ofVirtual().name("Craftron-HostAudioTap-" + wsRoute).start(this::audioInjectLoop);
+        Thread.ofPlatform().daemon().name("Craftron-HostPush-" + wsRoute).start(this::pushLoop);
+        this.audioInjector = Thread.ofPlatform().daemon().name("Craftron-HostAudioTap-" + wsRoute).start(this::audioInjectLoop);
         hostSurface.browser().requestRepaint();
     }
 
@@ -308,22 +308,37 @@ final class HostStreamPublisher implements HostStreamHandle {
             JsonObject obj = JsonParser.parseString(text).getAsJsonObject();
             if (obj.has("ready") && obj.get("ready").getAsBoolean()) {
                 encoderReady = true;
-                LOGGER.info("Mode B host VP8 encoder ready ({}x{} @ {} fps, {} kbps)",
-                        streamWidth, streamHeight, streamFps, streamBitrateKbps);
+                LOGGER.info("Mode B host VP8 encoder ready ({}x{} @ {} fps, {} kbps, cfg={})",
+                        streamWidth, streamHeight, streamFps, streamBitrateKbps,
+                        obj.has("config") ? obj.get("config") : "default");
                 synchronized (frameLock) {
                     keyframeWanted = true;
                     frameLock.notifyAll();
                 }
                 hostSurface.browser().requestRepaint();
+            } else if (obj.has("fallback")) {
+                LOGGER.warn("Mode B host encoder switching to fallback level {}: {}",
+                        obj.get("fallback").getAsInt(), obj.has("reason") ? obj.get("reason").getAsString() : text);
+                synchronized (frameLock) {
+                    keyframeWanted = true;
+                    firstFrame = true;
+                    frameLock.notifyAll();
+                }
+                hostSurface.browser().requestRepaint();
+            } else if (obj.has("config")) {
+                LOGGER.info("Mode B host encoder configured: {}", obj);
+            } else if (obj.has("diag")) {
+                LOGGER.info("Mode B host encoder diag: {}", text);
             } else if (obj.has("decoder")) {
                 String cfg = obj.get("decoder").toString();
                 lastDecoderConfig = cfg;
+                LOGGER.info("Mode B host encoder emitted DecoderConfig: {}", cfg);
                 relayClient.send(new DecoderConfig(cfg));
             } else if (obj.has("error")) {
                 LOGGER.warn("Mode B encoder error: {}", obj.get("error").getAsString());
             }
         } catch (RuntimeException e) {
-            LOGGER.debug("Malformed encoder JSON: {}", text, e);
+            LOGGER.warn("Malformed encoder JSON: {}", text, e);
         }
     }
 
