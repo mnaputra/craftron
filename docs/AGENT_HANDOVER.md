@@ -39,7 +39,7 @@
   - Redstone `IGNORE` / `POWER_SWITCH` / `PRESET_SELECTOR` (1–15) with `VideotronPresetScreen` editor.
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
   - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
-  - **QA:** Released in `v0.4.2` — awaiting Naufal's Windows multiplayer QA ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
+  - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
 
 ### Next Up
 - **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons** (`feat/m5-curved-corner`, branched from `develop`).
@@ -236,9 +236,19 @@ craftron/
 ### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Next Up)
 **Target Branch:** `feat/m5-curved-corner` (branched from `develop`)
 
-1. **Curved & Corner LED Panels:**
-   - Introduce `craftron:curved_led_panel` (inner/outer 90° corner or multi-segment arc) and path-based strip topology solver (`CurvedMultiblockSolver`) generalizing `MultiblockSolver` from planar `(u, v)` grids to continuous horizontal strip paths `(s, v)` with arc-length UV parameterization `u = s / totalArcLength`.
-   - Update `LedPanelBlockEntityRenderer` to emit one quad strip per column segment along the curve/corner with seamless UV continuity, and update `VideotronRaycast` to project hits on curved/corner faces accurately.
+1. **Curved & Corner LED Panels (`craftron:curved_led_panel` + `LedPanelBlock` Compatibility):**
+   - Introduce `craftron:curved_led_panel` (or inner/outer 90° corner + multi-segment arc panels supporting horizontal walls N/S/E/W and seamlessly joining adjacent flat `LedPanelBlock` columns) with blockstate, item, block/item models, `en_us`/`id_id` translations, Creative tab entry, loot table, and crafting recipe JSON.
+   - Keep existing planar 6-face `LedPanelBlock` screens 100% backwards-compatible (existing worlds open unchanged).
+2. **Continuous Strip Topology (`CurvedMultiblockSolver`):**
+   - Generalize `MultiblockSolver` from flat `(u, v)` rectangles to an ordered horizontal strip path of columns `(s, v)` across walls/corners/curves, computing each column's 3D quad endpoints, face normal, arc-length segment `ds`, and normalized horizontal UV span `[u0, u1]` (`u = s / totalArcLength`).
+   - Enforce `CraftronServerConfig` max strip width / height limits, preserve `SharedDisplayState` / presets / audio settings on split or controller break (`copyPageFrom`), and maintain `RedstoneMode` signal scanning across all member panels.
+3. **Curved Renderer, Spatial Bounds & 3D Raycast:**
+   - Update `LedPanelBlockEntityRenderer` to emit one quad strip per column segment along the curve/corner using unlit `RenderTypes.text`, continuous fine-pitch `RenderTypes.entityTranslucent` LED grid UVs, and accurate hover cursor placement on curved/angled quads.
+   - Update `LedPanelBlockEntity.computeWorldBounds()` (for NeoForge/Fabric frustum culling and `VideotronServer` reach checks) and `ScreenPlacement` (center, nearest-point distance, and `isEntirelyBehind` across all segment corners) for accurate adaptive FPS and spatial audio.
+   - Update `VideotronRaycast` to intersect / project 3D hits onto the curved/corner strip segments so hovering, clicking, and scrolling work accurately on angled/corner panels.
+4. **Unit Tests & QA Required:**
+   - Pure-Java JUnit 5 coverage for `CurvedMultiblockSolver` (straight + 90° inner/outer corner + multi-segment curve UV continuity, right-hand normal orientation, max width/height splitting), `ScreenPlacement` bounds/distance, and `VideotronRaycast` multi-segment projection.
+   - Create `docs/QA_CHECKLIST_M5.md` and run `./gradlew check build --no-daemon` across all 4 modules.
 
 ### Milestone 6 (`v0.6.0`, After Standalone 720p WebCodecs+Audio Spike) — Mode B: Optional Host-Streamed Single Browser
 **Target Branch:** `feat/m6-host-stream` (branched from `develop`)
