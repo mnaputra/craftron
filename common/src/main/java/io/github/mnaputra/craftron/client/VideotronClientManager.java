@@ -1,5 +1,6 @@
 package io.github.mnaputra.craftron.client;
 
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -76,6 +77,7 @@ public final class VideotronClientManager {
     private final Map<BlockPos, DisplaySession> sessions = new ConcurrentHashMap<>();
     private volatile boolean engineStarted = false;
     private CraftronClientConfig config;
+    private final ResourceLog resourceLog = new ResourceLog();
     private boolean sessionsPaused = false;
     private volatile NavigationRules navigationRules = NavigationRules.DEFAULTS;
 
@@ -181,6 +183,7 @@ public final class VideotronClientManager {
                 return;
             }
             engineStarted = true;
+            resourceLog.checkMemorySettings();
             Path baseDir = CraftronServices.PLATFORM.getGameDirectory().resolve(CraftronConstants.MOD_ID);
             BrowserConfig config = BrowserConfig.defaults(baseDir);
             engine.startAsync(config, (status, progress, msg) -> {
@@ -235,6 +238,7 @@ public final class VideotronClientManager {
     public void tickSessions() {
         boolean gamePaused = isGamePaused();
         sessionsPaused = gamePaused;
+        resourceLog.tick(config().resourceLogSeconds(), this::describeScreens);
         if (sessions.isEmpty()) {
             return;
         }
@@ -280,6 +284,18 @@ public final class VideotronClientManager {
         for (ScreenView view : views) {
             view.session.updateActivity(view, camera, config(), gamePaused);
         }
+    }
+
+    private String describeScreens(long elapsedMs) {
+        int live = 0;
+        int uploads = 0;
+        for (DisplaySession session : sessions.values()) {
+            live += session.surface == null ? 0 : 1;
+            uploads += session.uploads;
+            session.uploads = 0;
+        }
+        return String.format(Locale.ROOT, "screens %d, live %d, %.1f screen frames/s | game %d FPS",
+                sessions.size(), live, uploads * 1000.0 / elapsedMs, Minecraft.getInstance().getFps());
     }
 
     private CraftronClientConfig config() {
@@ -345,6 +361,8 @@ public final class VideotronClientManager {
         private int appliedReloadNonce = -1;
         private long lastUploadedGen = -1L;
         private long lastUploadTimeMs = 0L;
+        /** Since the last line in the resource log. */
+        private int uploads = 0;
         private Standby drawnStandby;
         private long lastInFrontMs = System.currentTimeMillis();
         private DisplayActivity activity = new DisplayActivity(false, false, BrowserConfig.DEFAULT_FPS);
@@ -381,14 +399,13 @@ public final class VideotronClientManager {
                 lastInFrontMs = now;
             }
             boolean powered = view.panel.isPowered();
+            Window window = Minecraft.getInstance().getWindow();
             activity = DisplayActivity.evaluate(
                     gamePaused,
                     powered,
-                    now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS,
+                    window.isIconified() || now - lastInFrontMs > OFF_SCREEN_PAUSE_DELAY_MS,
                     view.distance,
-                    view.panel.getResolution(),
-                    config.maxRenderFps(),
-                    config.maxRenderFpsHighRes()
+                    config.maxFps(view.panel.getResolution(), window.isFocused())
             );
             if (surface == null || surface.isClosed()) {
                 return;
@@ -487,6 +504,7 @@ public final class VideotronClientManager {
                 if (uploaded) {
                     lastUploadedGen = uploadedGen;
                     lastUploadTimeMs = now;
+                    uploads++;
                     showingLiveFrame = hasLiveFrame;
                 }
             }

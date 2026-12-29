@@ -15,6 +15,18 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ---
 
+## [0.4.2] - 2026-12-29
+
+### Added
+- `resourceLogSeconds` in `config/craftron-client.json` (off by default) writes memory, CPU, Chromium processes, and screen activity (`[Resources]`) to the game log, to tell a leak from a heavy page or a full computer.
+- The log warns when the launcher allows the game more than half of the computer's memory, which starves Chromium and a second game on the same PC.
+- Settings introduced by an update are added to an existing `config/craftron-client.json`; everything already in it stays.
+
+### Changed
+- Screens run at 15 FPS at most (`unfocusedRenderFps`) while the player uses another window, and stop repainting while the game is minimized. Sound and synchronization continue.
+
+---
+
 ## [0.4.1] - 2026-12-28
 
 ### Fixed
@@ -156,7 +168,8 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/mnaputra/craftron/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mnaputra/craftron/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mnaputra/craftron/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mnaputra/craftron/compare/v0.3.0...v0.3.1
