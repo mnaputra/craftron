@@ -123,8 +123,11 @@ public final class JcefBrowserEngine implements BrowserEngine {
                     settings.user_agent = config.userAgent();
                 }
 
-                // Stable OSR switches across Windows 10/11, Linux, and macOS
+                // Stable OSR switches across Windows 10/11, Linux, and macOS.
+                // --no-first-run: on Linux, Chromium asks to accept its terms when a profile is new. CEF's message pump
+                // closes that dialog at once, which counts as a refusal and ends the start with exit code 28.
                 builder.addJcefArgs(
+                        "--no-first-run",
                         "--autoplay-policy=no-user-gesture-required",
                         "--disable-gpu-shader-disk-cache",
                         "--disable-background-timer-throttling",

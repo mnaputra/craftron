@@ -12,6 +12,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
+### Fixed
+- Linux: Chromium starts in a new game directory. Before, every screen stayed on the standby image and the log said `ContentMainRun failed with exit code 28`, because Chromium asks to accept its terms on the first start of a browser profile and closed that window before anyone could answer. Existing browser profiles keep their logins.
+
 ---
 
 ## [0.5.1] - 2026-12-29

@@ -2,7 +2,7 @@
 
 **Target QA Environment:** Windows 10/11 (x64), Java 25, Minecraft `26.4.1` (Fabric & NeoForge)
 
-**Status QA:** Disetujui penuh oleh Naufal (Product Owner & QA Lead) (Bagian 1–8 lolos pada `v0.5.0`, Bagian 9 perbaikan letterbox resize lolos dan siap dibundel ke `v0.5.1`).
+**Status QA:** Disetujui penuh oleh Naufal (Product Owner & QA Lead) (Bagian 1–8 lolos pada `v0.5.0`, Bagian 9 perbaikan letterbox resize lolos dan siap dibundel ke `v0.5.1`). Bagian 10 belum diuji.
 
 Blok baru: **Panel LED Videotron Lengkung** (`craftron:curved_led_panel`), di Creative Tab Craftron. Bentuknya dipilih otomatis dari panel di sebelahnya, seperti tangga.
 
@@ -79,3 +79,9 @@ Atur dulu URL, volume, dan satu preset yang mudah dikenali.
 ## 9. Ganti Resolusi (perbaikan setelah `v0.5.0`)
 - [x] Dua klien berdampingan di halaman yang diam (Google): ganti resolusi dari satu klien beberapa kali → layar di klien lain ikut berubah tanpa garis hitam, tanpa perlu mengklik jendelanya
 - [x] Ulangi pada layar lengkung atau sudut → sama
+
+## 10. Profil Browser Baru (perbaikan setelah `v0.5.1`)
+Perbaikannya untuk Linux, tetapi Chromium di Windows kini juga dijalankan dengan `--no-first-run`.
+- [ ] Windows, folder game yang sudah dipakai: buka dunia → layar menampilkan halaman, dan login situs yang dulu masih tersimpan
+- [ ] Windows, tutup game lalu ganti nama folder `craftron/browser-cache` → saat game dibuka lagi, layar tetap menampilkan halaman dan tidak muncul jendela Chromium; setelah itu kembalikan nama foldernya
+- [ ] Linux (jika ada), folder game baru → layar menampilkan halaman, tidak macet di pola standby
