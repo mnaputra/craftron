@@ -9,6 +9,14 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added
+- `resourceLogSeconds` in `config/craftron-client.json` (off by default) writes memory, CPU, Chromium processes, and screen activity to the game log, to tell a leak from a heavy page or a full computer.
+- The log warns when the launcher allows the game more than half of the computer's memory, which starves Chromium and a second game on the same PC.
+- Settings introduced by an update are added to an existing `config/craftron-client.json`; everything already in it stays.
+
+### Changed
+- Screens run at 15 FPS at most (`unfocusedRenderFps`) while the player uses another window, and stop repainting while the game is minimized. Sound and synchronization continue.
+
 ### Planned
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).

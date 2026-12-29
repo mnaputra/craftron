@@ -72,3 +72,11 @@ Ubah nilai, lalu restart server. Uji dengan pemain yang **bukan** operator.
 - [ ] Jalankan dua klien dari versi/folder game yang sama → layar di **kedua** klien menampilkan halaman, tidak macet di pola standby
 - [ ] Tutup keduanya, lalu buka satu klien → login situs yang dulu masih tersimpan
 - [ ] Akhiri paksa satu klien lewat Task Manager, lalu buka lagi → layar tampil normal
+
+## 9. Performa & Log Resource (perbaikan setelah `v0.4.1`)
+- [ ] Buka dunia dengan versi baru → `config/craftron-client.json` lama kini juga berisi `unfocusedRenderFps` dan `resourceLogSeconds`; nilai lain tidak berubah
+- [ ] `"resourceLogSeconds": 30`, lalu restart → `logs/latest.log` berisi baris `[Resources]` setiap 30 detik; `0` → tidak ada
+- [ ] RAM di launcher diatur lebih dari separuh RAM komputer → satu peringatan di log saat layar pertama tampil; 4 GB pada komputer 16 GB → tidak ada
+- [ ] Dua klien berdampingan (pause otomatis dimatikan dengan `F3+P`) → video di jendela yang tidak aktif lebih patah-patah, suaranya tetap lancar, dan kembali mulus begitu jendelanya diklik
+- [ ] Minimize game saat video diputar → suara tetap jalan; setelah dibuka lagi gambar langsung mengikuti
+- [ ] Tonton 30 menit, ganti-ganti halaman, dan keluar-masuk dunia → jumlah proses Chromium di log tidak terus bertambah
