@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.4.2+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.5.0+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.4.2`)
+## 1. Current Project State (As of `v0.5.0`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -40,12 +40,13 @@
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
   - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
   - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
-
-### In Review
-- **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons** (`feat/m5-curved-corner` → `develop`): `craftron:curved_led_panel`, strip topology, multi-facet renderer/bounds/raycast. Invariants in §3.14, QA steps in [`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md) (not signed off yet).
+- **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
+  - `craftron:curved_led_panel` block with stair-like self-fitting shapes (outer sharp/round corners, inner corners, hollow curves, 45° diagonals, closed pillars), continuous strip topology (`CurvedMultiblockSolver` / `ColumnPath` / `PanelSegment`), multi-facet rendering, surface-distributed spatial audio, and multi-segment 3D raycast (`§3.14`).
+  - Bundled fixes in `v0.5.0`: explicit JCEF native startup failure reporting & fast shutdown (PR #9), Linux/macOS scroll direction fix (`WheelRotation`, PR #10), and NeoForge `iconFile`/`bannerFile` metadata fix (PR #11).
+  - **QA:** Windows QA checklist ready at [`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md) (pending sign-off).
 
 ### Next Up
-- **720p WebCodecs + WebAudio spike**, then **Milestone 6 (`v0.6.0`) — Mode B**.
+- **Spike (No Release):** 720p whole-page WebCodecs VP8/Opus + WebAudio `captureStream` CPU/latency benchmark on Windows, then **Milestone 6 (`v0.6.0`) — Mode B Host-Streamed Single Browser**.
 
 ---
 
@@ -254,8 +255,8 @@ craftron/
 4. **Unit Tests Required:**
    - Pure-Java JUnit 5 tests for `SyncConflictResolver` (`stateRevision`, anti-echo, timestamp drift math, ad-isolation rules), `CraftronServerConfig` (domain matching + SSRF private-network blocking), and `RedstoneMode` `0..15` preset mapping.
 
-### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (In Review)
-**Target Branch:** `feat/m5-curved-corner` (branched from `develop`; how it was built: §3.14)
+### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Released — QA Pending)
+**Target Branch:** `feat/m5-curved-corner` (merged into `develop` via PR #8, tagged `v0.5.0`; how it was built: §3.14)
 
 1. **Curved & Corner LED Panels (`craftron:curved_led_panel` + `LedPanelBlock` Compatibility):**
    - Introduce `craftron:curved_led_panel` (or inner/outer 90° corner + multi-segment arc panels supporting horizontal walls N/S/E/W and seamlessly joining adjacent flat `LedPanelBlock` columns) with blockstate, item, block/item models, `en_us`/`id_id` translations, Creative tab entry, loot table, and crafting recipe JSON.
