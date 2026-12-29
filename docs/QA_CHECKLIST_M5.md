@@ -75,3 +75,7 @@ Atur dulu URL, volume, dan satu preset yang mudah dikenali.
 - [ ] Panel datar di dinding, lantai, dan plafon menyatu, terpecah, dan bisa diklik seperti sebelumnya
 - [ ] Dua tembok datar yang bertemu di sudut **tanpa** panel lengkung → tetap dua layar terpisah
 - [ ] Fabric **dan** NeoForge: tidak ada error Craftron baru di `logs/latest.log`, dan game tertutup dengan exit code `0`
+
+## 9. Ganti Resolusi (perbaikan setelah `v0.5.0`)
+- [ ] Dua klien berdampingan di halaman yang diam (Google): ganti resolusi dari satu klien beberapa kali → layar di klien lain ikut berubah tanpa garis hitam, tanpa perlu mengklik jendelanya
+- [ ] Ulangi pada layar lengkung atau sudut → sama

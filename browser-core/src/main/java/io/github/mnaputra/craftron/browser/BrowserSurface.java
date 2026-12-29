@@ -13,6 +13,10 @@ public interface BrowserSurface extends AutoCloseable {
 
     void goForward();
 
+    /**
+     * Call it periodically even if the size stays the same: a page that does not move can be left with a frame of
+     * the previous size.
+     */
     void resize(int width, int height);
 
     /**

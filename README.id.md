@@ -158,7 +158,7 @@ Craftron mengikuti [Semantic Versioning 2.0.0](https://semver.org/) dan [Keep a 
 - `develop`: branch integrasi utama
 - `feat/*` dan `fix/*`: branch fitur/perbaikan yang di-PR ke `develop`
 
-Dokumen terkait: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M3.md](docs/QA_CHECKLIST_M3.md)
+Dokumen terkait: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md)
 
 ---
 

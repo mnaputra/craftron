@@ -134,6 +134,10 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
         return new CraftronOsrBrowser(client, url, context, new CefBrowserSettings(), viewWidth, viewHeight, frameBuffer);
     }
 
+    /**
+     * Chromium may paint the new layout into one last frame of the previous size, with black bars around it, and
+     * leave it at that if nothing on the page moves. Calling this again with the same size asks for a proper frame.
+     */
     public void resizeViewport(int width, int height) {
         int clampedW = Math.max(64, Math.min(3840, width));
         int clampedH = Math.max(64, Math.min(2160, height));
@@ -143,6 +147,9 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
             if (getNativeRef("CefBrowser") != 0L) {
                 wasResized(clampedW, clampedH);
             }
+        } else if (frameBuffer.generation() > 0L
+                && (frameBuffer.width() != clampedW || frameBuffer.height() != clampedH)) {
+            requestRepaint();
         }
     }
 

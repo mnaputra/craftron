@@ -158,7 +158,7 @@ Craftron follows [Semantic Versioning 2.0.0](https://semver.org/) and [Keep a Ch
 - `develop` is the active integration branch
 - `feat/*` and `fix/*` target `develop` via PRs
 
-More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M3.md](docs/QA_CHECKLIST_M3.md)
+More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md)
 
 ---
 

@@ -347,7 +347,6 @@ public final class VideotronClientManager {
 
         /** Lives as long as {@link #surface}. */
         private DisplaySync sync;
-        private VideotronResolution appliedRes = VideotronResolution.HD_1280x720;
         private VideotronBrightness appliedBrightness = VideotronBrightness.VIVID;
         private boolean live = false;
         private boolean showingLiveFrame = false;
@@ -407,6 +406,8 @@ public final class VideotronClientManager {
             surface.observePage();
             sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
 
+            VideotronResolution resolution = view.panel.getResolution();
+            surface.resize(resolution.width(), resolution.height());
             surface.setFrameRate(activity.fps());
             surface.setPaused(activity.repaintPaused());
             surface.setMediaPaused(activity.mediaPaused());
@@ -439,7 +440,6 @@ public final class VideotronClientManager {
                         surface = engine.createSurface(sharedUrl, resolution.width(), resolution.height());
                         sync = new DisplaySync(Minecraft.getInstance().player.getUUID(), new SyncedBrowser(surface), this);
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
-                        appliedRes = resolution;
                         appliedBrightness = brightness;
                         appliedReloadNonce = reloadNonce;
                         lastUploadedGen = -1L;
@@ -447,10 +447,6 @@ public final class VideotronClientManager {
                         CraftronConstants.LOGGER.error("Failed to create browser surface at {}", pos, t);
                     }
                 } else {
-                    if (resolution != appliedRes) {
-                        surface.resize(resolution.width(), resolution.height());
-                        appliedRes = resolution;
-                    }
                     if (brightness != appliedBrightness) {
                         surface.setColorAdjust(brightness.brightness(), brightness.contrast());
                         appliedBrightness = brightness;
