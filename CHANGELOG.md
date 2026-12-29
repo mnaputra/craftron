@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Mode B Host HiDPI / Paint Size Scaling (`StreamI420` & `HostStreamPublisher`):** Scale painted host frames into the active stream resolution instead of dropping frames when Windows display scaling (125%/150%) or a resize emits a non-1280×720 buffer, retry initial repaint until the first keyframe is published, and log every stage (`first paint`, `first push`, `first ack`, `first keyframe`, and uncaught errors).
+
 ### Planned
 - **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 
