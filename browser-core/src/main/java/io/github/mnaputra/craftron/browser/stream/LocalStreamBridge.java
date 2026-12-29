@@ -59,8 +59,10 @@ public final class LocalStreamBridge implements AutoCloseable {
     }
 
     public static final class WsConnection implements AutoCloseable {
+        private static final int WRITE_CHUNK_BYTES = 65_536;
         private final Socket socket;
         private final OutputStream out;
+        private byte[] writeScratch = new byte[0];
 
         WsConnection(Socket socket, OutputStream out) {
             this.socket = socket;
@@ -74,15 +76,22 @@ public final class LocalStreamBridge implements AutoCloseable {
 
         public synchronized void sendBinary(ByteBuffer buffer) throws IOException {
             int len = buffer.remaining();
+            long startMs = System.currentTimeMillis();
             writeHeader(OPCODE_BINARY, len);
             if (buffer.hasArray()) {
-                out.write(buffer.array(), buffer.arrayOffset() + buffer.position(), len);
+                writeChunked(buffer.array(), buffer.arrayOffset() + buffer.position(), len);
             } else {
-                byte[] copy = new byte[len];
-                buffer.duplicate().get(copy);
-                out.write(copy);
+                if (writeScratch.length < len) {
+                    writeScratch = new byte[len];
+                }
+                buffer.duplicate().get(writeScratch, 0, len);
+                writeChunked(writeScratch, 0, len);
             }
             out.flush();
+            long elapsedMs = System.currentTimeMillis() - startMs;
+            if (elapsedMs >= 1000L) {
+                LOGGER.warn("Slow loopback WebSocket write: {} bytes took {} ms", len, elapsedMs);
+            }
         }
 
         public synchronized void sendBinary(byte[] data) throws IOException {
@@ -95,8 +104,19 @@ public final class LocalStreamBridge implements AutoCloseable {
 
         private void writeFrame(int opcode, byte[] data, int offset, int length) throws IOException {
             writeHeader(opcode, length);
-            out.write(data, offset, length);
+            writeChunked(data, offset, length);
             out.flush();
+        }
+
+        private void writeChunked(byte[] data, int offset, int length) throws IOException {
+            int pos = offset;
+            int remaining = length;
+            while (remaining > 0) {
+                int step = Math.min(remaining, WRITE_CHUNK_BYTES);
+                out.write(data, pos, step);
+                pos += step;
+                remaining -= step;
+            }
         }
 
         private void writeHeader(int opcode, int length) throws IOException {
@@ -136,7 +156,7 @@ public final class LocalStreamBridge implements AutoCloseable {
         new SecureRandom().nextBytes(random);
         this.token = HexFormat.of().formatHex(random);
         this.serverSocket = new ServerSocket(0, 32, InetAddress.getLoopbackAddress());
-        Thread.ofVirtual().name("Craftron-LocalStreamBridge").start(this::acceptLoop);
+        Thread.ofPlatform().daemon().name("Craftron-LocalStreamBridge").start(this::acceptLoop);
     }
 
     public String baseUrl() {
@@ -176,7 +196,13 @@ public final class LocalStreamBridge implements AutoCloseable {
             try {
                 Socket client = serverSocket.accept();
                 client.setTcpNoDelay(true);
-                Thread.ofVirtual().name("Craftron-Bridge-Conn").start(() -> handleConnection(client));
+                try {
+                    client.setSendBufferSize(4 * 1024 * 1024);
+                    client.setReceiveBufferSize(4 * 1024 * 1024);
+                } catch (IOException ignored) {
+                    // Best-effort buffer sizing
+                }
+                Thread.ofPlatform().daemon().name("Craftron-Bridge-Conn").start(() -> handleConnection(client));
             } catch (IOException e) {
                 if (!closed) {
                     LOGGER.warn("Local stream bridge accept error", e);
@@ -186,6 +212,7 @@ public final class LocalStreamBridge implements AutoCloseable {
     }
 
     private void handleConnection(Socket socket) {
+        String routeLabel = "?";
         try (socket) {
             BufferedInputStream in = new BufferedInputStream(socket.getInputStream(), 65536);
             BufferedOutputStream out = new BufferedOutputStream(socket.getOutputStream(), 65536);
@@ -220,14 +247,16 @@ public final class LocalStreamBridge implements AutoCloseable {
                 return;
             }
             String route = path.substring(expectedPrefix.length());
+            routeLabel = route;
             String wsKey = headers.get("sec-websocket-key");
             if (wsKey != null && "websocket".equalsIgnoreCase(headers.get("upgrade"))) {
                 WsHandler handler = wsRoutes.get(route);
                 if (handler == null) {
+                    LOGGER.warn("LocalStreamBridge WS route not found: {}", route);
                     writeHttp(out, 404, "text/plain", "Not Found".getBytes(StandardCharsets.UTF_8));
                     return;
                 }
-                serveWebSocket(socket, in, out, wsKey, handler);
+                serveWebSocket(socket, in, out, wsKey, route, handler);
                 return;
             }
 
@@ -237,13 +266,17 @@ public final class LocalStreamBridge implements AutoCloseable {
                 return;
             }
             byte[] body = httpHandler.apply(query);
+            LOGGER.info("LocalStreamBridge served {} ({} bytes)", route, body.length);
             writeHttp(out, 200, "text/html; charset=utf-8", body);
-        } catch (IOException ignored) {
-            // Connection closed normally or peer vanished
+        } catch (IOException e) {
+            if (!closed) {
+                LOGGER.info("LocalStreamBridge connection '{}' ended: {}", routeLabel, e.getMessage());
+            }
         }
     }
 
-    private void serveWebSocket(Socket socket, BufferedInputStream in, BufferedOutputStream out, String key, WsHandler handler)
+    private void serveWebSocket(
+            Socket socket, BufferedInputStream in, BufferedOutputStream out, String key, String route, WsHandler handler)
             throws IOException {
         String accept = Base64.getEncoder().encodeToString(sha1((key + WS_GUID).getBytes(StandardCharsets.ISO_8859_1)));
         String handshake = "HTTP/1.1 101 Switching Protocols\r\n"
@@ -260,6 +293,7 @@ public final class LocalStreamBridge implements AutoCloseable {
             while (!closed && !socket.isClosed()) {
                 WsMessage msg = readWebSocketMessage(dataIn, connection);
                 if (msg == null || msg.opcode() == OPCODE_CLOSE) {
+                    LOGGER.info("LocalStreamBridge WS '{}' closed by peer", route);
                     break;
                 }
                 if (msg.opcode() == OPCODE_TEXT || msg.opcode() == OPCODE_BINARY) {
@@ -267,7 +301,7 @@ public final class LocalStreamBridge implements AutoCloseable {
                 }
             }
         } catch (EOFException ignored) {
-            // Peer closed socket
+            LOGGER.info("LocalStreamBridge WS '{}' reached EOF", route);
         } finally {
             handler.onClose();
         }

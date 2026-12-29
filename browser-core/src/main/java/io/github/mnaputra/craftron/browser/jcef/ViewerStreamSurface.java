@@ -111,7 +111,9 @@ final class ViewerStreamSurface implements BrowserSurface {
                 } else if (opcode == LocalStreamBridge.OPCODE_TEXT) {
                     String text = new String(data, StandardCharsets.UTF_8);
                     if (text.contains("\"error\"")) {
-                        LOGGER.warn("Mode B viewer decoder message: {}", text);
+                        LOGGER.warn("Mode B viewer decoder error: {}", text);
+                    } else if (text.contains("\"diag\"") || text.contains("\"ready\"")) {
+                        LOGGER.info("Mode B viewer decoder diag: {}", text);
                     }
                 }
             }

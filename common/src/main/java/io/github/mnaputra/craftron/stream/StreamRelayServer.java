@@ -187,19 +187,42 @@ public final class StreamRelayServer implements AutoCloseable {
             if (prev != null) {
                 prev.closeQuietly();
             }
+            boolean loggedCfg = false;
+            boolean loggedVideo = false;
+            boolean loggedAudio = false;
             try {
                 while (!closed && !socket.isClosed()) {
                     Frame frame = StreamFrameCodec.read(in);
                     switch (frame) {
                         case DecoderConfig cfg -> {
+                            if (!loggedCfg) {
+                                loggedCfg = true;
+                                CraftronConstants.LOGGER.info(
+                                        "StreamRelayServer relaying DecoderConfig for {} epoch {} (viewers={})",
+                                        screenKey, hostEpoch, viewers.size());
+                            }
                             ringBuffer.onConfig(cfg);
                             fanOut(cfg);
                         }
                         case VideoChunk v -> {
+                            if (!loggedVideo) {
+                                loggedVideo = true;
+                                CraftronConstants.LOGGER.info(
+                                        "StreamRelayServer relaying first VideoChunk for {} epoch {} (key={}, {} bytes, layer={}, viewers={})",
+                                        screenKey, hostEpoch, v.keyframe(), v.data().length, v.temporalLayer(), viewers.size());
+                            }
                             ringBuffer.onVideo(v);
                             fanOut(v);
                         }
-                        case AudioChunk a -> fanOut(a);
+                        case AudioChunk a -> {
+                            if (!loggedAudio) {
+                                loggedAudio = true;
+                                CraftronConstants.LOGGER.info(
+                                        "StreamRelayServer relaying first AudioChunk for {} epoch {} ({} bytes, {} Hz, viewers={})",
+                                        screenKey, hostEpoch, a.data().length, a.sampleRate(), viewers.size());
+                            }
+                            fanOut(a);
+                        }
                         case StreamStats s -> fanOut(s);
                         case Ping p -> conn.send(new Pong(p.sentNanos()));
                         case Goodbye g -> {

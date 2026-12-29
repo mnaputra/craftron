@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Mode B Encoder Auto-Fallback & Deep Diagnostics (`encoder.html`, `viewer.html`, `LocalStreamBridge`, `HostStreamPublisher`, `ViewerStreamSurface`, `StreamRelayServer`):** Automatically step down `VideoEncoder` if frames are accepted/acked for 2.5 s with zero encoded output (`L1T2 auto → L1T2 prefer-software → 1-layer prefer-software no-transfer`), switch `LocalStreamBridge` and `HostPush` to platform daemon threads with 4 MiB loopback socket buffers & 64 KiB chunked writes, wrap `output()` and promise rejections, and emit full encoder/decoder/relay diagnostic telemetry.
+
 ### Planned
 - **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 
