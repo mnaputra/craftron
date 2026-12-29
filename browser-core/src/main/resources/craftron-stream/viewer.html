@@ -18,13 +18,30 @@ const due = tsUs => tsUs / 1000 + offset + delayMs;
 
 const report = obj => { if (socket.readyState === 1) socket.send(JSON.stringify(obj)); };
 
-const video = new VideoDecoder({
-  output(frame) {
-    waiting.push(frame);
-    setTimeout(flushVideo, Math.max(0, due(frame.timestamp) - performance.now()));
-  },
-  error: e => report({error: 'video: ' + e})
-});
+let lastVideoConfig = null;
+let needKey = true;
+function createVideoDecoder() {
+  return new VideoDecoder({
+    output(frame) {
+      waiting.push(frame);
+      setTimeout(flushVideo, Math.max(0, due(frame.timestamp) - performance.now()));
+    },
+    error: e => {
+      report({error: 'video: ' + e});
+      needKey = true;
+    }
+  });
+}
+let video = createVideoDecoder();
+
+function configureVideo(cfg) {
+  lastVideoConfig = {...cfg, optimizeForLatency: true};
+  if (video.state === 'closed') {
+    video = createVideoDecoder();
+  }
+  video.configure(lastVideoConfig);
+  needKey = true;
+}
 
 function flushVideo() {
   let newest = null;
@@ -113,10 +130,11 @@ socket.onmessage = event => {
       panNode.pan.setTargetAtTime(msg.pan, now, 0.08);
       if (msg.gain > 0 && audio.state === 'suspended') audio.resume().catch(() => {});
     } else if (msg.decoder) {
-      video.configure({...msg.decoder, optimizeForLatency: true});
+      configureVideo(msg.decoder);
     } else if (msg.reset) {
       offset = Infinity;
       nextAudioStart = 0;
+      needKey = true;
       while (waiting.length) waiting.shift().close();
     }
     return;
@@ -135,7 +153,14 @@ socket.onmessage = event => {
   }
   const data = new Uint8Array(event.data, 16);
   if (kind === 1) {
+    if (video.state === 'closed' && lastVideoConfig && key) {
+      configureVideo(lastVideoConfig);
+    }
     if (video.state !== 'configured') return;
+    if (needKey) {
+      if (!key) return;
+      needKey = false;
+    }
     seqByTs.set(tsUs, seq);
     video.decode(new EncodedVideoChunk({type: key ? 'key' : 'delta', timestamp: tsUs, data}));
   } else if (kind === 2) {

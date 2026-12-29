@@ -61,6 +61,7 @@ final class ViewerStreamSurface implements BrowserSurface {
     private volatile int streamBitrateKbps;
     private volatile int streamFps;
     private volatile long lastKeyframeReqNanos = System.nanoTime() - KEYFRAME_REQUEST_INTERVAL_NANOS;
+    private volatile boolean loggedFirstFrame;
 
     private ByteBuffer bgraScratch;
     private float sentGain = -1f;
@@ -89,7 +90,8 @@ final class ViewerStreamSurface implements BrowserSurface {
         bridge.registerWs(wsRoute, new LocalStreamBridge.WsHandler() {
             @Override
             public void onOpen(LocalStreamBridge.WsConnection connection) {
-                decoderSocket = connection;
+                LOGGER.info("Mode B viewer decoder worker connected ({})", wsRoute);
+                keyframeGate.reset();
                 String cfg = pendingDecoderConfig;
                 if (cfg != null) {
                     sendDecoderText(connection, "{\"decoder\":" + cfg + "}");
@@ -97,6 +99,8 @@ final class ViewerStreamSurface implements BrowserSurface {
                 if (sentGain >= 0f) {
                     sendSpatialJson(connection, sentGain, sentPan);
                 }
+                decoderSocket = connection;
+                forceKeyframeNow();
             }
 
             @Override
@@ -125,8 +129,9 @@ final class ViewerStreamSurface implements BrowserSurface {
         this.relayClient = new StreamRelayClient(relayHost, relayPort, hello, new StreamRelayClient.Listener() {
             @Override
             public void onConnected() {
+                LOGGER.info("Mode B viewer connected to relay {}:{} (epoch {})", relayHost, relayPort, hostEpoch);
                 keyframeGate.reset();
-                requestKeyframeNow();
+                forceKeyframeNow();
             }
 
             @Override
@@ -136,6 +141,8 @@ final class ViewerStreamSurface implements BrowserSurface {
 
             @Override
             public void onDisconnected(String reason, boolean connectFailed) {
+                LOGGER.info("Mode B viewer disconnected from relay {}:{} (connectFailed={}): {}",
+                        relayHost, relayPort, connectFailed, reason);
                 if (!closed.get() && onStreamEnded != null) {
                     onStreamEnded.accept(reason, connectFailed);
                 }
@@ -149,29 +156,36 @@ final class ViewerStreamSurface implements BrowserSurface {
         }
         switch (frame) {
             case DecoderConfig cfg -> {
+                boolean changed = !cfg.configJson().equals(pendingDecoderConfig);
                 pendingDecoderConfig = cfg.configJson();
                 LocalStreamBridge.WsConnection ws = decoderSocket;
                 if (ws != null) {
+                    if (changed) {
+                        keyframeGate.reset();
+                    }
                     sendDecoderText(ws, "{\"decoder\":" + cfg.configJson() + "}");
                 }
             }
             case VideoChunk v -> {
+                // Never advance keyframeGate while viewer.html's WebSocket or DecoderConfig is not ready yet;
+                // otherwise keyframe #1 is swallowed and the first chunk sent to VideoDecoder is a delta -> DataError.
+                LocalStreamBridge.WsConnection ws = decoderSocket;
+                if (ws == null || pendingDecoderConfig == null) {
+                    return;
+                }
                 if (keyframeGate.accept(v.keyframe(), v.temporalLayer(), v.baseIndex())) {
-                    LocalStreamBridge.WsConnection ws = decoderSocket;
-                    if (ws != null) {
-                        ByteBuffer payload = ByteBuffer.allocate(16 + v.data().length).order(ByteOrder.LITTLE_ENDIAN)
-                                .put((byte) 1)
-                                .put((byte) (v.keyframe() ? 1 : 0))
-                                .putShort((short) 0)
-                                .putInt(v.sequence())
-                                .putDouble(v.ptsUs())
-                                .put(v.data())
-                                .flip();
-                        try {
-                            ws.sendBinary(payload);
-                        } catch (IOException ignored) {
-                            // Worker closed
-                        }
+                    ByteBuffer payload = ByteBuffer.allocate(16 + v.data().length).order(ByteOrder.LITTLE_ENDIAN)
+                            .put((byte) 1)
+                            .put((byte) (v.keyframe() ? 1 : 0))
+                            .putShort((short) 0)
+                            .putInt(v.sequence())
+                            .putDouble(v.ptsUs())
+                            .put(v.data())
+                            .flip();
+                    try {
+                        ws.sendBinary(payload);
+                    } catch (IOException ignored) {
+                        // Worker closed
                     }
                 } else {
                     requestKeyframeNow();
@@ -204,6 +218,11 @@ final class ViewerStreamSurface implements BrowserSurface {
         }
     }
 
+    private void forceKeyframeNow() {
+        lastKeyframeReqNanos = System.nanoTime();
+        relayClient.send(new NeedKeyframe(hostEpoch));
+    }
+
     private void requestKeyframeNow() {
         long now = System.nanoTime();
         if (now - lastKeyframeReqNanos >= KEYFRAME_REQUEST_INTERVAL_NANOS) {
@@ -228,6 +247,10 @@ final class ViewerStreamSurface implements BrowserSurface {
         }
         StreamI420.toBgra(data, 12, width, height, bgraScratch);
         frameBuffer.updateFromBgra(bgraScratch, width, height, null);
+        if (!loggedFirstFrame) {
+            loggedFirstFrame = true;
+            LOGGER.info("Mode B viewer displayed first decoded frame ({}x{}, epoch {})", width, height, hostEpoch);
+        }
     }
 
     private static void sendDecoderText(LocalStreamBridge.WsConnection ws, String text) {

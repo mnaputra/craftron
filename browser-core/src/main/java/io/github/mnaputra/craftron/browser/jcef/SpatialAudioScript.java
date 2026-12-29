@@ -73,8 +73,9 @@ final class SpatialAudioScript {
                       if(ctx.state==='running'){
                         var g=ctx.createGain(),p=ctx.createStereoPanner();
                         g.gain.value=s.gain;p.pan.value=s.pan;
-                        capture.call(ctx,el).connect(g).connect(p).connect(ctx.destination);
-                        st.gain=g.gain;st.pan=p.pan;st.out=p;
+                        var srcNode=capture.call(ctx,el);
+                        srcNode.connect(g).connect(p).connect(ctx.destination);
+                        st.srcNode=srcNode;st.gain=g.gain;st.pan=p.pan;st.out=p;
                         el.volume=st.base;
                       }
                     }catch(e){st.blocked=true;}
