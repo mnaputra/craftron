@@ -41,19 +41,28 @@ import io.github.mnaputra.craftron.videotron.ScreenPlacement;
 import io.github.mnaputra.craftron.videotron.SpatialAudioCalculator;
 import io.github.mnaputra.craftron.videotron.VideotronBrightness;
 import io.github.mnaputra.craftron.videotron.VideotronResolution;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.SocketAddress;
+import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -177,22 +186,51 @@ public final class VideotronClientManager {
         }
     }
 
-    private static String resolveRelayHost(String publicHostHint) {
+    private static String resolveRelayHost(String publicHostHint, boolean forceLoopback) {
+        if (forceLoopback) {
+            return "127.0.0.1";
+        }
         if (publicHostHint != null && !publicHostHint.isBlank()) {
             return publicHostHint.trim();
         }
         Minecraft mc = Minecraft.getInstance();
+        ClientPacketListener listener = mc.getConnection();
+        if (listener != null) {
+            Connection conn = listener.getConnection();
+            if (conn != null) {
+                if (conn.isMemoryConnection()) {
+                    return "127.0.0.1";
+                }
+                SocketAddress remote = conn.getRemoteAddress();
+                if (remote instanceof InetSocketAddress isa) {
+                    InetAddress addr = isa.getAddress();
+                    if (addr != null) {
+                        if (addr.isLoopbackAddress() || isLocalMachineAddress(addr)) {
+                            return "127.0.0.1";
+                        }
+                        return addr.getHostAddress();
+                    }
+                    String host = isa.getHostString();
+                    if (host != null && !host.isBlank()) {
+                        return host;
+                    }
+                }
+            }
+        }
         ServerData server = mc.getCurrentServer();
         if (server == null || server.ip == null || server.ip.isBlank()) {
             return "127.0.0.1";
         }
-        String ip = server.ip.trim();
-        if (ip.startsWith("[")) {
-            int end = ip.indexOf(']');
-            return end > 1 ? ip.substring(1, end) : "127.0.0.1";
+        String parsed = ServerAddress.parseString(server.ip.trim()).getHost();
+        return parsed.isBlank() ? "127.0.0.1" : parsed;
+    }
+
+    private static boolean isLocalMachineAddress(InetAddress addr) {
+        try {
+            return NetworkInterface.getByInetAddress(addr) != null;
+        } catch (SocketException ignored) {
+            return false;
         }
-        int colon = ip.lastIndexOf(':');
-        return colon > 0 && ip.indexOf(':') == colon ? ip.substring(0, colon) : ip;
     }
 
     /**
@@ -221,6 +259,15 @@ public final class VideotronClientManager {
         mc.execute(() -> {
             if (mc.player != null) {
                 mc.player.sendOverlayMessage(hint);
+            }
+        });
+    }
+
+    private static void showChatWarning(Component message) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.player != null) {
+                mc.player.sendSystemMessage(Component.literal("[Craftron] ").append(message).withStyle(ChatFormatting.YELLOW));
             }
         });
     }
@@ -452,6 +499,7 @@ public final class VideotronClientManager {
         private SurfaceRole activeRole = SurfaceRole.MODE_A;
         private int activeEpoch = -1;
         private int localFallbackEpoch = -1;
+        private int loopbackRetryEpoch = -1;
         private boolean streamStateRequested = false;
         private long lastHeartbeatSentMs = 0L;
         private StreamQuality appliedHostQuality = StreamQuality.HD_720P30;
@@ -487,6 +535,9 @@ public final class VideotronClientManager {
         void onStreamSessionChanged(SyncStreamSessionPayload payload) {
             if (payload.hostEpoch() != localFallbackEpoch) {
                 localFallbackEpoch = -1;
+            }
+            if (payload.hostEpoch() != loopbackRetryEpoch) {
+                loopbackRetryEpoch = -1;
             }
             if (activeRole == SurfaceRole.MODE_B_HOST && payload.hostEpoch() == activeEpoch && hostStream != null
                     && payload.quality() != appliedHostQuality) {
@@ -715,7 +766,7 @@ public final class VideotronClientManager {
                     surface = engine.createIsolatedHostSurface(sharedUrl, q.width(), q.height());
                     sync = new DisplaySync(mc.player.getUUID(), new SyncedBrowser(surface), this);
                     appliedHostQuality = q;
-                    String relayHost = resolveRelayHost(stream.publicHostHint());
+                    String relayHost = resolveRelayHost(stream.publicHostHint(), false);
                     hostStream = engine.startHostStream(
                             surface,
                             relayHost,
@@ -734,10 +785,11 @@ public final class VideotronClientManager {
                     activeEpoch = stream.hostEpoch();
                 } else if (role == SurfaceRole.MODE_B_VIEWER && stream != null) {
                     StreamQuality q = stream.quality();
-                    String relayHost = resolveRelayHost(stream.publicHostHint());
                     int epoch = stream.hostEpoch();
-                    CraftronConstants.LOGGER.info("Connecting Mode B viewer stream at {} -> {}:{} (epoch {})",
-                            pos.toShortString(), relayHost, stream.relayPort(), epoch);
+                    boolean useLoopback = (loopbackRetryEpoch == epoch);
+                    String relayHost = resolveRelayHost(stream.publicHostHint(), useLoopback);
+                    CraftronConstants.LOGGER.info("Connecting Mode B viewer stream at {} -> {}:{} (epoch {}, loopbackRetry={})",
+                            pos.toShortString(), relayHost, stream.relayPort(), epoch, useLoopback);
                     surface = engine.createViewerStreamSurface(
                             relayHost,
                             stream.relayPort(),
@@ -749,11 +801,30 @@ public final class VideotronClientManager {
                             createRemoteInputSink(epoch),
                             (reason, connectFailed) -> {
                                 if (connectFailed) {
-                                    CraftronConstants.LOGGER.warn("Mode B relay unreachable at {} ({}); falling back to Mode A locally",
-                                            pos.toShortString(), reason);
+                                    ServerData currentServer = mc.getCurrentServer();
+                                    boolean canRetryLoopback = !useLoopback && !"127.0.0.1".equals(relayHost)
+                                            && currentServer != null && currentServer.isLan();
+                                    if (canRetryLoopback) {
+                                        CraftronConstants.LOGGER.info(
+                                                "Mode B LAN relay {}:{} unreachable ({}); retrying 127.0.0.1:{}",
+                                                relayHost, stream.relayPort(), reason, stream.relayPort());
+                                        loopbackRetryEpoch = epoch;
+                                        mc.execute(() -> {
+                                            closeSurface();
+                                            showingLiveFrame = false;
+                                        });
+                                        return;
+                                    }
+                                    CraftronConstants.LOGGER.warn("Mode B relay unreachable at {} ({}:{} — {}); falling back to Mode A locally",
+                                            pos.toShortString(), relayHost, stream.relayPort(), reason);
                                     localFallbackEpoch = epoch;
                                     showHint(Component.translatable("message.craftron.stream.local_fallback"));
-                                    mc.execute(this::closeSurface);
+                                    showChatWarning(Component.literal("Mode B relay unreachable at " + relayHost + ":"
+                                            + stream.relayPort() + " (" + reason + "); using Mode A locally."));
+                                    mc.execute(() -> {
+                                        closeSurface();
+                                        showingLiveFrame = false;
+                                    });
                                 }
                             }
                     );
