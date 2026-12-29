@@ -1,0 +1,93 @@
+<!doctype html><meta charset="utf-8"><title>Craftron Encoder</title>
+<script>
+// Hidden WebCodecs VP8 (L1T2) encoder served from http://127.0.0.1:<port>/<token>/encoder.
+const q = new URLSearchParams(location.search);
+const num = (k, def) => { const v = Number(q.get(k)); return Number.isFinite(v) && v > 0 ? v : def; };
+let width = num('w', 1280), height = num('h', 720), fps = num('fps', 30), bitrate = num('bitrate', 1500000);
+const HEADER = 32, KEYFRAME_US = 2_000_000;
+const wsUrl = location.href.split('/encoder')[0].replace('http', 'ws') + '/' + q.get('socket');
+const socket = new WebSocket(wsUrl);
+socket.binaryType = 'arraybuffer';
+
+let encoder = null, lastKey = -Infinity;
+const report = obj => { if (socket.readyState === 1) socket.send(JSON.stringify(obj)); };
+onerror = msg => report({error: String(msg)});
+
+async function configureEncoder() {
+  if (encoder) { try { encoder.close(); } catch (_) {} }
+  const cfg = {
+    codec: 'vp8', width, height, framerate: fps, bitrate,
+    latencyMode: 'realtime', bitrateMode: 'variable',
+    scalabilityMode: 'L1T2', hardwareAcceleration: 'prefer-hardware'
+  };
+  let sup = await VideoEncoder.isConfigSupported(cfg).catch(() => ({supported: false}));
+  if (!sup.supported) {
+    cfg.hardwareAcceleration = 'no-preference';
+    sup = await VideoEncoder.isConfigSupported(cfg).catch(() => ({supported: false}));
+  }
+  if (!sup.supported) {
+    delete cfg.scalabilityMode;
+  }
+  encoder = new VideoEncoder({
+    output(chunk, metadata) {
+      if (metadata?.decoderConfig) {
+        const c = metadata.decoderConfig;
+        report({decoder: {codec: c.codec, codedWidth: c.codedWidth, codedHeight: c.codedHeight, colorSpace: c.colorSpace?.toJSON?.() ?? c.colorSpace}});
+      }
+      const buf = new ArrayBuffer(16 + chunk.byteLength);
+      const head = new DataView(buf);
+      head.setUint8(0, 1);
+      head.setUint8(1, chunk.type === 'key' ? 1 : 0);
+      head.setUint8(2, metadata?.svc?.temporalLayerId ?? 0);
+      head.setFloat64(8, chunk.timestamp, true);
+      chunk.copyTo(new Uint8Array(buf, 16));
+      if (socket.readyState === 1) socket.send(buf);
+    },
+    error: e => report({error: String(e)})
+  });
+  encoder.configure(cfg);
+  lastKey = -Infinity;
+}
+
+function ack(seq) {
+  const buf = new ArrayBuffer(8);
+  const v = new DataView(buf);
+  v.setUint8(0, 2); v.setUint32(4, seq, true);
+  if (socket.readyState === 1) socket.send(buf);
+}
+
+socket.onopen = async () => {
+  try {
+    if (!window.VideoEncoder) throw new Error('WebCodecs unavailable (secure=' + isSecureContext + ')');
+    await configureEncoder();
+    report({ready: true});
+  } catch (e) { report({error: String(e)}); }
+};
+
+socket.onmessage = async event => {
+  if (typeof event.data === 'string') {
+    const cmd = JSON.parse(event.data);
+    if (cmd.reconfigure) {
+      width = cmd.w; height = cmd.h; fps = cmd.fps; bitrate = cmd.bitrate;
+      await configureEncoder().catch(e => report({error: String(e)}));
+    }
+    return;
+  }
+  const buf = event.data;
+  const head = new DataView(buf);
+  const seq = head.getUint32(0, true);
+  const wantedKey = head.getUint32(4, true) === 1;
+  const timestamp = head.getFloat64(8, true);
+  if (encoder && encoder.state === 'configured' && encoder.encodeQueueSize < 3) {
+    const frame = new VideoFrame(new Uint8Array(buf, HEADER), {
+      format: 'I420', codedWidth: width, codedHeight: height, timestamp, transfer: [buf],
+      colorSpace: {primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'smpte170m', fullRange: false}
+    });
+    const keyFrame = wantedKey || (timestamp - lastKey >= KEYFRAME_US);
+    if (keyFrame) lastKey = timestamp;
+    encoder.encode(frame, {keyFrame});
+    frame.close();
+  }
+  ack(seq);
+};
+</script>

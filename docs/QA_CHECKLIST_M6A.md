@@ -2,14 +2,14 @@
 
 **Target:** laptop Windows 10/11 (x64) milik Naufal
 
-**Status QA:** menunggu pengujian di Windows. Hasil di Linux ada di [`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md).
+**Status QA:** Disetujui penuh oleh Naufal (Product Owner & QA Lead) pada Windows 11 (`v0.5.2`) — **8/8 kriteria Gate PASS** termasuk YouTube `720p30` + uji ketahanan `321 s` (lihat [`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md)).
 
 Benchmark ini program terpisah, bukan mod. Ia membuka halaman di Chromium, mengubahnya menjadi video VP8 dan suara Opus, mengirimnya ke proses kedua di komputer yang sama, lalu mengukur CPU, memori, dan latency. Tidak ada yang dikirim keluar dari komputer, selain membuka YouTube dan mengunduh Chromium bila perlu.
 
 ## Persiapan
-- [ ] Tutup Minecraft dan browser lain, supaya angkanya tidak tercampur
-- [ ] Colokkan charger dan pakai mode daya yang biasa dipakai bermain
-- [ ] Taruh `craftron-stream-bench-<versi>.jar` di folder **Downloads** (jangan di folder `mods`)
+- [x] Tutup Minecraft dan browser lain, supaya angkanya tidak tercampur
+- [x] Colokkan charger dan pakai mode daya yang biasa dipakai bermain
+- [x] Taruh `craftron-stream-bench-<versi>.jar` di folder **Downloads** (jangan di folder `mods`)
 
 ## Menjalankan
 Buka **Command Prompt** (`cmd`), lalu jalankan:
@@ -35,9 +35,9 @@ gradlew.bat :browser-core:streamBench --args="--youtube"
 Bila hanya satu bagian yang perlu diulang: `--only=paths`, `pulls`, `streams`, `audio`, `drops`, atau `endurance` (boleh beberapa, dipisah koma).
 
 ## Hasil
-- [ ] Program selesai sendiri dan menulis `craftron-bench\report.md`
-- [ ] Kirim isi `report.md` ke PR. Isinya hanya jenis prosesor, jumlah memori, versi Windows, dan angka pengukuran; tidak ada nama pengguna atau alamat folder
-- [ ] Baris **Gate** semuanya **pass**. Bila ada **FAIL** atau `?`, kirim juga teks di Command Prompt
-- [ ] YouTube ikut terukur (tidak ada catatan "YouTube did not play")
+- [x] Program selesai sendiri dan menulis `craftron-bench\report.md`
+- [x] Kirim isi `report.md` ke PR. Isinya hanya jenis prosesor, jumlah memori, versi Windows, dan angka pengukuran; tidak ada nama pengguna atau alamat folder
+- [x] Baris **Gate** semuanya **pass**. Bila ada **FAIL** atau `?`, kirim juga teks di Command Prompt
+- [x] YouTube ikut terukur (tidak ada catatan "YouTube did not play")
 
 Folder `craftron-bench` boleh dihapus sesudahnya.

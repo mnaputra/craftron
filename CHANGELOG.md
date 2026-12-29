@@ -10,7 +10,22 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after Windows Phase 6A verification).
+- **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
+
+---
+
+## [0.6.0] - 2026-12-29
+
+### Added (Milestone 6 — Mode B Live Host Streaming)
+- **Optional Mode B Single-Browser Streaming (`allowModeBStreaming`):** One elected host player renders the web page inside an isolated blank Chromium profile (`CefRequestContext`) and streams encoded **VP8 (`L1T2` temporal layers) + Opus 48 kHz** video/audio to all viewers over a dedicated TCP relay port (`streamRelayPort`, default `25575`) so every player sees the exact same screen, login-free session, and ad timeline.
+- **Dedicated TCP Stream Relay (`StreamRelayServer`):** Authenticated per-screen token relay with keyframe GOP ring buffer (instant keyframe on join), 2-stage backpressure (drop temporal layer 1 first, then skip to next keyframe), and throttled keyframe requests (`>= 500 ms`).
+- **Host Election, Failover & Quality Step-Down (`HostElection`):** Deterministic lowest-latency host election with `hostEpoch` fencing, automatic quality step-down (`720p30 → 480p30 → 480p15`) on sustained congestion, 10-second heartbeat timeout, automatic failover to the next eligible player, and automatic fallback to Mode A (with shadow-synced URL/playback state) if no host remains or if a viewer cannot reach the relay port.
+- **Spatial Viewer Pipeline (`ViewerStreamSurface`):** Viewers decode VP8 + Opus inside an internal WebCodecs/WebAudio worker and pull decoded I420 frames back over a token-gated loopback WebSocket (`127.0.0.1`) with spatial stereo panning and distance attenuation, keeping viewer RAM under ~150 MB.
+- **Mode B Raw Input Relay:** Authorized viewers can click, scroll, and type on a Mode B screen with input forwarded to the active host (`allowModeBRemoteInput`, default `true`), showing a `"Controlled by <player>"` actionbar notice to the host.
+- **Videotron Control Screen & Server Config:** Added Mode A / Mode B toggle, Take / Yield Host button, live host/quality badge (`LIVE • Host: <name> • <quality>`), and `stream` configuration block in `config/craftron-server.json` (`allowModeBStreaming: false` opt-in by default).
+
+### Changed
+- Bumped network protocol version from `4` to `5` to carry Mode B session announcements, host actions, and raw input relay payloads.
 
 ---
 
@@ -206,7 +221,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mnaputra/craftron/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/mnaputra/craftron/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/mnaputra/craftron/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mnaputra/craftron/compare/v0.4.2...v0.5.0

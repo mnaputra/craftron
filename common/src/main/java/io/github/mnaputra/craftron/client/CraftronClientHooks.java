@@ -1,9 +1,11 @@
 package io.github.mnaputra.craftron.client;
 
+import io.github.mnaputra.craftron.network.HostRelayInputPayload;
 import io.github.mnaputra.craftron.network.SyncPagePayload;
 import io.github.mnaputra.craftron.network.SyncPlaybackPayload;
 import io.github.mnaputra.craftron.network.SyncRulesPayload;
 import io.github.mnaputra.craftron.network.SyncScrollPayload;
+import io.github.mnaputra.craftron.network.SyncStreamSessionPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
@@ -32,6 +34,10 @@ public final class CraftronClientHooks {
         void onScroll(SyncScrollPayload payload);
 
         void onRules(SyncRulesPayload payload);
+
+        void onStreamSession(SyncStreamSessionPayload payload);
+
+        void onHostRelayInput(HostRelayInputPayload payload);
     }
 
     public static void registerSyncReceiver(SyncReceiver receiver) {
@@ -59,6 +65,18 @@ public final class CraftronClientHooks {
     public static void receive(SyncRulesPayload payload) {
         if (syncReceiver != null) {
             syncReceiver.onRules(payload);
+        }
+    }
+
+    public static void receive(SyncStreamSessionPayload payload) {
+        if (syncReceiver != null) {
+            syncReceiver.onStreamSession(payload);
+        }
+    }
+
+    public static void receive(HostRelayInputPayload payload) {
+        if (syncReceiver != null) {
+            syncReceiver.onHostRelayInput(payload);
         }
     }
 

@@ -48,5 +48,21 @@
   "message.craftron.denied.url": "Hanya operator yang boleh mengganti isi layar ini.",
   "message.craftron.denied.control": "Hanya operator yang boleh mengendalikan layar ini.",
   "message.craftron.denied.preset": "Preset %s: %s",
-  "message.craftron.personal_page": "Halaman ini mungkin terkait akun Anda, jadi hanya Anda yang melihatnya."
+  "message.craftron.personal_page": "Halaman ini mungkin terkait akun Anda, jadi hanya Anda yang melihatnya.",
+  "screen.craftron.videotron.mode": "Sync: %s",
+  "screen.craftron.videotron.mode.a": "Mode A (Sinkron)",
+  "screen.craftron.videotron.mode.b": "Mode B (Live Stream)",
+  "screen.craftron.videotron.take_host": "Ambil Host",
+  "screen.craftron.videotron.yield_host": "Lepas Host",
+  "screen.craftron.videotron.stream_status": "LIVE • Host: %s • %s",
+  "message.craftron.stream.disabled": "Live streaming Mode B nonaktif di server ini (aktifkan allowModeBStreaming di config/craftron-server.json).",
+  "message.craftron.stream.max_screens": "Server ini sudah mencapai batas maksimal layar Mode B aktif.",
+  "message.craftron.stream.enabled": "Live stream Mode B dimulai (Host: %s).",
+  "message.craftron.stream.disabled_notice": "Kembali ke sinkronisasi Mode A.",
+  "message.craftron.stream.new_host": "Host Mode B berpindah ke %s.",
+  "message.craftron.stream.host_left": "Host keluar — berpindah ke %s.",
+  "message.craftron.stream.host_failover": "Host tidak merespons — berpindah ke %s.",
+  "message.craftron.stream.fallback_mode_a": "Host tidak tersedia — kembali ke sinkronisasi Mode A.",
+  "message.craftron.stream.local_fallback": "Port relay stream tidak terjangkau — beralih lokal ke Mode A.",
+  "message.craftron.stream.controlled_by": "Dikendalikan oleh %s"
 }

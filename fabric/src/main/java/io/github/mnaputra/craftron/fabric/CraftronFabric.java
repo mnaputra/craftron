@@ -8,9 +8,12 @@ import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import io.github.mnaputra.craftron.network.CraftronNetwork;
 import io.github.mnaputra.craftron.network.VideotronServer;
+import io.github.mnaputra.craftron.network.VideotronStreamServer;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -85,6 +88,11 @@ public final class CraftronFabric implements ModInitializer {
         CraftronNetwork.CLIENTBOUND.forEach(CraftronFabric::registerClientbound);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 VideotronServer.onPlayerJoin(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                VideotronStreamServer.onPlayerDisconnect(handler.getPlayer()));
+        ServerLifecycleEvents.SERVER_STARTED.register(VideotronStreamServer::onServerStarted);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> VideotronStreamServer.onServerStopping());
+        ServerTickEvents.END_SERVER_TICK.register(VideotronStreamServer::onServerTick);
 
         CraftronCommon.init();
     }

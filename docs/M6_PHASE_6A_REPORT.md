@@ -1,13 +1,27 @@
 # Milestone 6, Phase 6A — Stream Benchmark Report
 
-**Status:** Linux passes every line of the gate. Windows is still to be measured by Naufal.
-**Branch:** `spike/m6-encode-bench` · **Gate:** [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md) §3 · **Windows run:** [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)
+**Status:** **PASSED — GO FOR PHASE 6B.** Both Linux and Naufal's Windows 11 laptop (with real YouTube 720p30 playback + 321s endurance) pass every criterion of the gate.
+**Branch:** `spike/m6-encode-bench` (merged into `v0.5.2`) · **Gate:** [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md) §3 · **Windows run:** [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)
 
 ## 1. Recommendation
 
-**Go for Phase 6B, on the condition that the Windows run passes as well.** On Linux, streaming 720p30 costs the host 50-64% of one core and the viewer 42-44%, with 110 MB for the viewer's whole Chromium and about 120 ms from paint to picture. Five minutes with 20% of the delta frames dropped ran without errors, growing queues, or growing memory.
+**GO FOR PHASE 6B (`feat/m6-host-stream` → `v0.6.0`).**
 
-These numbers come from a slow server processor that does everything in software, so a laptop should not do worse. That is an expectation, not a measurement: `feat/m6-host-stream` should wait for the report from Windows.
+- **Windows 11 QA Laptop (8 logical cores, 16 GB RAM, Chromium 152.0.7977.83, Java 25.0.1, `v0.5.2`):** Real **YouTube `720p30`** streamed at **30.2 FPS** for **55%** extra host CPU (below the 65% target), **132 ms** 95th-percentile capture-to-buffer latency, **49 MB / 139 MB** viewer RAM, **0 decoder errors** across **321 s** with 20% delta-frame drops (`host -30 MB`, `viewer -1 MB`, max queue `5`). Note: hardware encoders reported `VP8 no, H.264 yes`, yet software VP8 + `I420` WebSocket cleared the target cleanly; `480p30` YouTube used only **18%** extra host CPU. *(An earlier interrupted run while PUBG PC was open in the foreground suffered GPU adapter starvation; with PUBG closed, every gate line passed cleanly.)*
+- **Linux (4 logical cores, no GPU):** `720p30` used **61–64%** extra host CPU, **47 MB / 112 MB** viewer Chromium memory, **122 ms** 95th-percentile latency, **0 errors** across 301 s with 20% drops.
+
+### Windows Gate Summary (`craftron-stream-bench-0.5.2.jar --youtube`)
+
+| Criterion | Limit | Windows Measured | |
+|---|---|---|---|
+| Extra CPU of the host | < 100% of a core, target 65% | **55% (YouTube `720p30`)** | **pass** |
+| Memory of the decoder page | < 150 MB | **49 MB** | **pass** |
+| Memory of the viewer's whole Chromium | < 150 MB | **139 MB** | **pass** |
+| Capture to frame buffer, 95th percentile | < 1000 ms | **132 ms** | **pass** |
+| 321 s of YouTube, 20% of the delta frames dropped | no crash, no errors | **0 decoder errors** (`longest gap 610 ms`) | **pass** |
+| Memory growth, second half against first | < 40 MB | **host -30 MB, viewer -1 MB** | **pass** |
+| Longest queue anywhere | bounded, < 30 | **5** (encoder 0, sending 4, decoder 3, playout 5) | **pass** |
+| Two temporal layers (`L1T2`), 20% upper-layer drop | smooth fallback | **17.5 shown/s** (vs `2.7` wait / `6.6` ask) | **pass** |
 
 ## 2. What was measured
 
