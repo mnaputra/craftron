@@ -9,6 +9,12 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Mode B Viewer Video (`LocalStreamBridge`):** Reassemble fragmented RFC 6455 WebSocket continuation frames so Chromium's ~128 KiB-chunked decoded `I420` frames (480p/720p) are delivered intact instead of dropped.
+- **Mode B Decoder Startup Race (`ViewerStreamSurface` & `viewer.html`):** Wait until the viewer's WebSocket worker and `DecoderConfig` are ready before advancing `KeyframeGate`, force a keyframe on worker connect, and guard `VideoDecoder.decode` with `needKey` + auto-recovery so pre-keyframe delta frames can never crash the decoder.
+- **Mode B Host Audio Capture (`SpatialAudioScript` & `StreamAudioTapScript`):** Expose the pre-spatial `MediaElementAudioSourceNode` on `window.__craftronAudio` so host Opus audio capture works even when `SpatialAudioScript` initialized first, without leaking the host's distance attenuation/pan into viewers' audio.
+- **Mode B Server Config & Role Switch:** Reload `config/craftron-server.json` on server start (takes effect when reopening a LAN/singleplayer world without restarting the JVM), clear stale Mode A frames on role transitions, and add Mode B lifecycle logs for easier diagnosis.
+
 ### Planned
 - **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 

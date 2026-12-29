@@ -192,7 +192,7 @@ public final class VideotronClientManager {
             return end > 1 ? ip.substring(1, end) : "127.0.0.1";
         }
         int colon = ip.lastIndexOf(':');
-        return colon > 0 ? ip.substring(0, colon) : ip;
+        return colon > 0 && ip.indexOf(':') == colon ? ip.substring(0, colon) : ip;
     }
 
     /**
@@ -548,6 +548,7 @@ public final class VideotronClientManager {
             int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
             if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
                 closeSurface();
+                showingLiveFrame = false;
             }
 
             long now = System.currentTimeMillis();
@@ -636,6 +637,7 @@ public final class VideotronClientManager {
 
             if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
                 closeSurface();
+                showingLiveFrame = false;
             }
 
             boolean canOpen = (live || wantedRole == SurfaceRole.MODE_B_HOST) && powered && status == BrowserStatus.READY

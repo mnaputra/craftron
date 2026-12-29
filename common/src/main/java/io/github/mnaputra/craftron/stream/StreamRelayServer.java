@@ -124,13 +124,19 @@ public final class StreamRelayServer implements AutoCloseable {
             }
             ScreenChannel channel = channels.get(hello.screenKey());
             if (channel == null || channel.hostEpoch != hello.hostEpoch() || !channel.authToken.equals(hello.authToken())) {
+                CraftronConstants.LOGGER.warn("StreamRelayServer rejected role {} for {} epoch {} from {}",
+                        hello.role(), hello.screenKey(), hello.hostEpoch(), socket.getRemoteSocketAddress());
                 StreamFrameCodec.write(out, new Goodbye("Unauthorized or stale epoch"));
                 return;
             }
             socket.setSoTimeout(0);
             if (hello.role() == StreamFrameCodec.ROLE_HOST_INGEST) {
+                CraftronConstants.LOGGER.info("StreamRelayServer host attached for {} epoch {} from {}",
+                        hello.screenKey(), hello.hostEpoch(), socket.getRemoteSocketAddress());
                 channel.serveHost(socket, in, out);
             } else if (hello.role() == StreamFrameCodec.ROLE_VIEWER_SUB) {
+                CraftronConstants.LOGGER.info("StreamRelayServer viewer attached for {} epoch {} from {}",
+                        hello.screenKey(), hello.hostEpoch(), socket.getRemoteSocketAddress());
                 channel.serveViewer(socket, in, out);
             } else {
                 StreamFrameCodec.write(out, new Goodbye("Unknown role"));

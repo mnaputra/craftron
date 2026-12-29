@@ -66,8 +66,9 @@ public final class VideotronStreamServer {
 
     public static synchronized void onServerStarted(MinecraftServer server) {
         SESSIONS.clear();
-        CraftronServerConfig.StreamConfig cfg = CraftronServerConfig.get().stream();
+        CraftronServerConfig.StreamConfig cfg = CraftronServerConfig.reload().stream();
         if (!cfg.allowModeBStreaming()) {
+            CraftronConstants.LOGGER.info("Craftron Mode B streaming is disabled in config/craftron-server.json (allowModeBStreaming=false)");
             return;
         }
         StreamRelayServer relay = new StreamRelayServer(cfg.streamRelayPort(), cfg.maxHostedScreens());
