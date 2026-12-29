@@ -5,7 +5,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -22,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -54,6 +54,14 @@ public final class LocalStreamBridge implements AutoCloseable {
         void onOpen(WsConnection connection);
 
         void onMessage(int opcode, byte[] data) throws IOException;
+
+        /**
+         * Zero-allocation variant invoked on the connection reader thread. Implementations must not retain
+         * {@code data} after returning.
+         */
+        default void onMessage(int opcode, byte[] data, int length) throws IOException {
+            onMessage(opcode, length == data.length ? data : Arrays.copyOf(data, length));
+        }
 
         default void onClose() {}
     }
@@ -289,15 +297,16 @@ public final class LocalStreamBridge implements AutoCloseable {
         WsConnection connection = new WsConnection(socket, out);
         handler.onOpen(connection);
         DataInputStream dataIn = new DataInputStream(in);
+        ReusableBytes scratch = new ReusableBytes();
         try {
             while (!closed && !socket.isClosed()) {
-                WsMessage msg = readWebSocketMessage(dataIn, connection);
-                if (msg == null || msg.opcode() == OPCODE_CLOSE) {
+                int opcode = readWebSocketMessageInto(dataIn, connection, scratch);
+                if (opcode < 0 || opcode == OPCODE_CLOSE) {
                     LOGGER.info("LocalStreamBridge WS '{}' closed by peer", route);
                     break;
                 }
-                if (msg.opcode() == OPCODE_TEXT || msg.opcode() == OPCODE_BINARY) {
-                    handler.onMessage(msg.opcode(), msg.data());
+                if (opcode == OPCODE_TEXT || opcode == OPCODE_BINARY) {
+                    handler.onMessage(opcode, scratch.data, scratch.length);
                 }
             }
         } catch (EOFException ignored) {
@@ -309,20 +318,43 @@ public final class LocalStreamBridge implements AutoCloseable {
 
     record WsMessage(int opcode, byte[] data) {}
 
+    static final class ReusableBytes {
+        byte[] data = new byte[0];
+        int length;
+
+        void reset() {
+            length = 0;
+        }
+
+        void ensureCapacity(int minCapacity) {
+            if (data.length < minCapacity) {
+                int next = Math.max(minCapacity, Math.max(262_144, data.length + (data.length >> 1)));
+                data = Arrays.copyOf(data, Math.min(next, MAX_WS_PAYLOAD));
+            }
+        }
+    }
+
     /**
      * Reads one complete RFC 6455 WebSocket message, reassembling fragmented continuation frames
      * (Chromium splits large binary messages such as 720p I420 frames into ~128 KiB fragments).
      */
     static WsMessage readWebSocketMessage(DataInputStream dataIn, WsConnection connection) throws IOException {
+        ReusableBytes scratch = new ReusableBytes();
+        int opcode = readWebSocketMessageInto(dataIn, connection, scratch);
+        if (opcode < 0) {
+            return null;
+        }
+        return new WsMessage(opcode, Arrays.copyOf(scratch.data, scratch.length));
+    }
+
+    static int readWebSocketMessageInto(DataInputStream dataIn, WsConnection connection, ReusableBytes out) throws IOException {
         int messageOpcode = 0;
-        byte[] single = null;
-        ByteArrayOutputStream assembled = null;
-        int totalLength = 0;
+        out.reset();
 
         while (true) {
             int b0 = dataIn.read();
             if (b0 < 0) {
-                return null;
+                return -1;
             }
             int b1 = dataIn.readUnsignedByte();
             boolean fin = (b0 & 0x80) != 0;
@@ -334,61 +366,57 @@ public final class LocalStreamBridge implements AutoCloseable {
             } else if (len == 127) {
                 len = dataIn.readLong();
             }
-            if (len < 0 || len > MAX_WS_PAYLOAD || totalLength + len > MAX_WS_PAYLOAD) {
-                throw new IOException("WebSocket payload too large: " + (totalLength + len));
+            if (len < 0 || len > MAX_WS_PAYLOAD) {
+                throw new IOException("WebSocket payload too large: " + len);
             }
+            int frameLen = (int) len;
             int maskInt = masked ? dataIn.readInt() : 0;
-            byte[] payload = new byte[(int) len];
-            dataIn.readFully(payload);
-            if (masked) {
-                unmask(payload, maskInt);
-            }
 
-            if (opcode == OPCODE_CLOSE) {
-                return new WsMessage(OPCODE_CLOSE, payload);
-            }
-            if (opcode == OPCODE_PING) {
-                if (connection != null) {
-                    connection.sendPong(payload);
+            if (opcode == OPCODE_CLOSE || opcode == OPCODE_PING || opcode == OPCODE_PONG) {
+                byte[] ctrl = new byte[frameLen];
+                dataIn.readFully(ctrl);
+                if (masked) {
+                    unmask(ctrl, 0, frameLen, maskInt);
                 }
-                continue;
-            }
-            if (opcode == OPCODE_PONG) {
+                if (opcode == OPCODE_CLOSE) {
+                    out.data = ctrl;
+                    out.length = frameLen;
+                    return OPCODE_CLOSE;
+                }
+                if (opcode == OPCODE_PING && connection != null) {
+                    connection.sendPong(ctrl);
+                }
                 continue;
             }
 
             if (opcode != OPCODE_CONTINUATION) {
                 messageOpcode = opcode;
-                if (fin) {
-                    return new WsMessage(messageOpcode, payload);
-                }
-                single = payload;
-                totalLength = payload.length;
-            } else {
-                if (assembled == null) {
-                    assembled = new ByteArrayOutputStream(Math.max(262_144, totalLength + payload.length));
-                    if (single != null) {
-                        assembled.write(single);
-                        single = null;
-                    }
-                }
-                assembled.write(payload);
-                totalLength += payload.length;
-                if (fin) {
-                    return new WsMessage(messageOpcode, assembled.toByteArray());
-                }
+                out.reset();
+            }
+            int offset = out.length;
+            if (offset + frameLen > MAX_WS_PAYLOAD) {
+                throw new IOException("WebSocket payload too large: " + ((long) offset + frameLen));
+            }
+            out.ensureCapacity(offset + frameLen);
+            dataIn.readFully(out.data, offset, frameLen);
+            if (masked) {
+                unmask(out.data, offset, frameLen, maskInt);
+            }
+            out.length = offset + frameLen;
+            if (fin) {
+                return messageOpcode;
             }
         }
     }
 
-    private static void unmask(byte[] data, int mask) {
+    private static void unmask(byte[] data, int offset, int length, int mask) {
         long wide = ((long) mask << 32) | (mask & 0xFFFFFFFFL);
         int i = 0;
-        for (; i + 8 <= data.length; i += 8) {
-            LONGS.set(data, i, (long) LONGS.get(data, i) ^ wide);
+        for (; i + 8 <= length; i += 8) {
+            LONGS.set(data, offset + i, (long) LONGS.get(data, offset + i) ^ wide);
         }
-        for (; i < data.length; i++) {
-            data[i] ^= (byte) (mask >> (24 - 8 * (i & 3)));
+        for (; i < length; i++) {
+            data[offset + i] ^= (byte) (mask >> (24 - 8 * (i & 3)));
         }
     }
 

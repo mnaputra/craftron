@@ -30,14 +30,24 @@ public final class HostElection {
             String controlOwnerName
     ) {}
 
+    private final StreamQuality defaultQuality;
     private SyncMode mode = SyncMode.MODE_A_SHARED;
     private UUID hostUuid;
     private String hostName = "";
     private int hostEpoch = 0;
     private String sessionToken = "";
-    private StreamQuality quality = StreamQuality.HD_720P30;
+    private StreamQuality quality;
     private long lastHeartbeatMs;
     private String controlOwnerName = "";
+
+    public HostElection() {
+        this(StreamQuality.SD_480P30);
+    }
+
+    public HostElection(StreamQuality defaultQuality) {
+        this.defaultQuality = defaultQuality == null ? StreamQuality.SD_480P30 : defaultQuality;
+        this.quality = this.defaultQuality;
+    }
 
     public synchronized Snapshot snapshot() {
         return new Snapshot(mode, hostUuid, hostName, hostEpoch, sessionToken, quality, controlOwnerName);
@@ -89,7 +99,7 @@ public final class HostElection {
         hostName = "";
         hostEpoch++;
         sessionToken = "";
-        quality = StreamQuality.HD_720P30;
+        quality = defaultQuality;
         controlOwnerName = "";
     }
 
@@ -180,7 +190,7 @@ public final class HostElection {
         hostName = chosen.name();
         hostEpoch++;
         sessionToken = newToken();
-        quality = StreamQuality.HD_720P30;
+        quality = defaultQuality;
         lastHeartbeatMs = nowMs;
         controlOwnerName = "";
     }

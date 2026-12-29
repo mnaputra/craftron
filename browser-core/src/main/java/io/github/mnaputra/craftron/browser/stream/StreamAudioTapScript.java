@@ -35,16 +35,22 @@ public final class StreamAudioTapScript {
 
               async function pumpTrack(track){
                 const reader=new MediaStreamTrackProcessor({track}).readable.getReader();
-                let enc=null,batch=[],lag=Infinity;
+                let enc=null,batch=[],lag=Infinity,lastFlush=performance.now(),sr=48000,ch=2;
+                const flush=()=>{
+                  if(!batch.length)return;
+                  send({packets:batch,now:performance.now(),lag,rate:sr,ch});
+                  batch=[];
+                  lastFlush=performance.now();
+                };
                 for(;;){
                   const {value:data,done}=await reader.read();
-                  if(done)return;
+                  if(done){flush();return;}
                   const sampleLag=performance.now()-(data.timestamp+data.duration)/1000;
                   if(lag===Infinity||Math.abs(sampleLag-lag)>1000)lag=sampleLag;
                   else lag=Math.min(lag,sampleLag);
                   if(!enc){
-                    const sr=data.sampleRate||48000;
-                    const ch=Math.min(2,Math.max(1,data.numberOfChannels||2));
+                    sr=data.sampleRate||48000;
+                    ch=Math.min(2,Math.max(1,data.numberOfChannels||2));
                     enc=new AudioEncoder({
                       error:e=>send({state:'failed',error:String(e)}),
                       output(chunk){
@@ -53,15 +59,14 @@ public final class StreamAudioTapScript {
                         let bin='';
                         for(let i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
                         batch.push({t:chunk.timestamp,d:btoa(bin)});
-                        if(batch.length>=3){
-                          send({packets:batch,now:performance.now(),lag,rate:sr,ch});
-                          batch=[];
+                        if(batch.length>=5||performance.now()-lastFlush>=120){
+                          flush();
                         }
                       }
                     });
                     enc.configure({codec:'opus',sampleRate:sr,numberOfChannels:ch,bitrate:96000});
                   }
-                  if(enc.state==='configured'&&enc.encodeQueueSize<8)enc.encode(data);
+                  if(enc.state==='configured'&&enc.encodeQueueSize<16)enc.encode(data);
                   data.close();
                 }
               }
@@ -123,7 +128,11 @@ public final class StreamAudioTapScript {
                   }
                 });
                 const st=blocked?'blocked':captured?'tapped':'none';
-                if(st!==tap.state){tap.state=st;send({state:st});}
+                if(st!==tap.state){
+                  const prev=tap.state;
+                  tap.state=st;
+                  if(st!=='none'||prev!=='')send({state:st});
+                }
               },350);
             })();
             """;

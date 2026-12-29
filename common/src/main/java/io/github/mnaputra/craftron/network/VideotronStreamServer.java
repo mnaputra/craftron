@@ -40,12 +40,16 @@ public final class VideotronStreamServer {
 
     private static final class ManagedSession {
         final ScreenKey key;
-        final HostElection election = new HostElection();
+        final HostElection election;
         ServerLevel level;
 
         ManagedSession(ScreenKey key, ServerLevel level) {
             this.key = key;
             this.level = level;
+            io.github.mnaputra.craftron.stream.StreamQuality defaultQ = io.github.mnaputra.craftron.stream.StreamQuality
+                    .parse(CraftronServerConfig.get().stream().defaultStreamQuality(),
+                            io.github.mnaputra.craftron.stream.StreamQuality.SD_480P30);
+            this.election = new HostElection(defaultQ);
         }
     }
 
