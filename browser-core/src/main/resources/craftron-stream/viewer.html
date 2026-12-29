@@ -16,7 +16,10 @@ const spareBySize = new Map();
 const seqByTs = new Map();
 const due = tsUs => tsUs / 1000 + offset + delayMs;
 
-const report = obj => { if (socket.readyState === 1) socket.send(JSON.stringify(obj)); };
+const report = obj => { try { if (socket.readyState === 1) socket.send(JSON.stringify(obj)); } catch (_) {} };
+let rxVideo = 0, rxKeys = 0, rxAudio = 0, txI420 = 0, lastErr = '';
+onerror = (msg, src, line) => { lastErr = String(msg) + ' @' + line; report({error: lastErr}); };
+onunhandledrejection = ev => { lastErr = 'rejection: ' + String(ev.reason); report({error: lastErr}); };
 
 let lastVideoConfig = null;
 let needKey = true;
@@ -77,9 +80,13 @@ async function sendI420(frame, seq) {
       {offset: HEADER + yBytes + cBytes, stride: cw}
     ];
     await frame.copyTo(new Uint8Array(msg), {layout: planes});
-    if (socket.readyState === 1) socket.send(msg);
+    if (socket.readyState === 1) {
+      socket.send(msg);
+      txI420++;
+    }
   } catch (e) {
-    report({error: 'copy: ' + e});
+    lastErr = 'copy: ' + e;
+    report({error: lastErr});
   } finally {
     frame.close();
     posting--;
@@ -117,7 +124,7 @@ const sound = new AudioDecoder({
     src.connect(gainNode);
     src.start(start);
   },
-  error: e => report({error: 'audio: ' + e})
+  error: e => { lastErr = 'audio: ' + e; report({error: lastErr}); }
 });
 sound.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 2});
 
@@ -153,6 +160,8 @@ socket.onmessage = event => {
   }
   const data = new Uint8Array(event.data, 16);
   if (kind === 1) {
+    rxVideo++;
+    if (key) rxKeys++;
     if (video.state === 'closed' && lastVideoConfig && key) {
       configureVideo(lastVideoConfig);
     }
@@ -164,10 +173,33 @@ socket.onmessage = event => {
     seqByTs.set(tsUs, seq);
     video.decode(new EncodedVideoChunk({type: key ? 'key' : 'delta', timestamp: tsUs, data}));
   } else if (kind === 2) {
+    rxAudio++;
     if (sound.state !== 'configured') return;
     sound.decode(new EncodedAudioChunk({type: 'key', timestamp: tsUs, data}));
   }
 };
+
+let diagCount = 0;
+setInterval(() => {
+  if (socket.readyState !== 1) return;
+  if (txI420 === 0 || diagCount < 3) {
+    diagCount++;
+    report({
+      diag: true,
+      videoState: video.state,
+      videoQueue: video.decodeQueueSize,
+      needKey,
+      audioState: sound.state,
+      audioCtxState: audio.state,
+      rxVideo,
+      rxKeys,
+      rxAudio,
+      txI420,
+      waiting: waiting.length,
+      lastErr
+    });
+  }
+}, 1000);
 
 socket.onopen = () => report({ready: true});
 </script>

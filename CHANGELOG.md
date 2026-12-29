@@ -14,6 +14,13 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ---
 
+## [0.6.4] - 2026-12-29
+
+### Fixed
+- **Mode B Encoder Auto-Fallback & Deep Diagnostics (`encoder.html`, `viewer.html`, `LocalStreamBridge`, `HostStreamPublisher`, `ViewerStreamSurface`, `StreamRelayServer`):** Automatically step down `VideoEncoder` if frames are accepted/acked for 2.5 s with zero encoded output (`L1T2 auto → L1T2 prefer-software → 1-layer prefer-software no-transfer`), switch `LocalStreamBridge` and `HostPush` to platform daemon threads with 4 MiB loopback socket buffers & 64 KiB chunked writes, wrap `output()` and promise rejections, and emit full encoder/decoder/relay diagnostic telemetry.
+
+---
+
 ## [0.6.3] - 2026-12-29
 
 ### Fixed
@@ -247,7 +254,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/mnaputra/craftron/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/mnaputra/craftron/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/mnaputra/craftron/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/mnaputra/craftron/compare/v0.6.0...v0.6.1
