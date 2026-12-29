@@ -18,8 +18,21 @@ repositories {
     mavenCentral()
 }
 
+sourceSets {
+    // Milestone 6 stream benchmark: compiled and tested with the build, but not part of the mod
+    bench {
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+    test {
+        compileClasspath += bench.output
+        runtimeClasspath += bench.output
+    }
+}
+
 configurations {
     bundle
+    benchImplementation.extendsFrom(bundle)
     compileClasspath.extendsFrom(bundle)
     runtimeClasspath.extendsFrom(bundle)
     testCompileClasspath.extendsFrom(bundle)
@@ -42,8 +55,15 @@ dependencies {
     compileOnly("org.slf4j:slf4j-api:2.0.16")
     compileOnly("com.google.code.gson:gson:2.11.0")
 
+    benchImplementation("com.google.code.gson:gson:2.11.0")
+    benchRuntimeOnly("org.slf4j:slf4j-simple:2.0.16")
+    benchRuntimeOnly("commons-io:commons-io:2.20.0")
+    benchRuntimeOnly("commons-codec:commons-codec:1.19.0")
+    benchRuntimeOnly("org.apache.commons:commons-lang3:3.18.0")
+
     testImplementation(platform("org.junit:junit-bom:${junit_version}"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mozilla:rhino:1.8.0") // Runs the injected page scripts in tests
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("org.slf4j:slf4j-simple:2.0.16")
     testRuntimeOnly("com.google.code.gson:gson:2.11.0")
@@ -85,4 +105,31 @@ tasks.named('jar', Jar) {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+}
+
+// ./gradlew :browser-core:streamBench --args="--seconds=12 --youtube"
+tasks.register('streamBench', JavaExec) {
+    description = 'Measures streaming a whole page to a second process (Milestone 6, Phase 6A).'
+    classpath = sourceSets.bench.runtimeClasspath
+    mainClass = 'io.github.mnaputra.craftron.bench.StreamBenchMain'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '-Xmx512m'
+    workingDir = layout.buildDirectory.dir('stream-bench').get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+
+// The same as one file, for computers without the source code: java -jar craftron-stream-bench-<version>.jar
+tasks.register('streamBenchJar', Jar) {
+    description = 'Packs the stream benchmark with everything it needs.'
+    archiveBaseName = "${mod_id}-stream-bench"
+    destinationDirectory = layout.buildDirectory.dir('stream-bench')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.bench.output, sourceSets.main.output
+    from({ configurations.benchRuntimeClasspath.filter { it.name.endsWith('.jar') }.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude '**/module-info.class'
+    }
+    manifest {
+        attributes('Main-Class': 'io.github.mnaputra.craftron.bench.StreamBenchMain',
+                'Enable-Native-Access': 'ALL-UNNAMED', 'Multi-Release': 'true')
+    }
 }

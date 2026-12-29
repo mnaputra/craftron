@@ -40,6 +40,7 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
     private volatile boolean closeRequested;
     private volatile boolean focused;
     private volatile PageListener pageListener;
+    private final CompletableFuture<Void> nativeClosed = new CompletableFuture<>();
 
     /** Receives what happens inside the page, on Chromium's threads. */
     public interface PageListener {
@@ -116,6 +117,19 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
             // Closing inside CEF's creation callback crashes Chromium
             SwingUtilities.invokeLater(this::closeForGood);
         }
+    }
+
+    @Override
+    public synchronized void onBeforeClose() {
+        super.onBeforeClose();
+        nativeClosed.complete(null);
+    }
+
+    /**
+     * Completes on Chromium's UI thread, while {@link CefClient} is still busy removing this browser.
+     */
+    public CompletableFuture<Void> nativeClosed() {
+        return nativeClosed;
     }
 
     @Override

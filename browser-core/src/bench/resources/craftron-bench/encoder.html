@@ -1,0 +1,91 @@
+<!doctype html><meta charset="utf-8"><title>encoder</title>
+<script>
+// Hidden page that turns pictures from Java into VP8. Options come from the address, see EncoderSession.
+const q = new URLSearchParams(location.search), num = name => Number(q.get(name));
+const width = num('w'), height = num('h'), fps = num('fps'), HEADER = 40, KEYFRAME_US = 2e6;
+const socket = new WebSocket(location.href.split('/encoder')[0].replace('http', 'ws') + '/' + q.get('socket'));
+socket.binaryType = 'arraybuffer';
+let encoder, lastKey = -Infinity, maxQueue = 0;
+const report = object => socket.send(JSON.stringify(object));
+onerror = message => report({error: String(message)});
+
+function consumed(sequence) {
+  const message = new DataView(new ArrayBuffer(8));
+  message.setUint8(0, 2); message.setUint32(4, sequence, true);
+  socket.send(message.buffer);
+}
+
+function encode(buffer) {
+  const head = new DataView(buffer), sequence = head.getUint32(0, true), timestamp = head.getFloat64(8, true);
+  const i420 = head.getUint32(16, true) === 1, wanted = head.getUint32(4, true) === 1; // Read before the buffer is given away
+  if (encoder.encodeQueueSize < 3) {
+    const frame = new VideoFrame(new Uint8Array(buffer, HEADER), {
+      format: i420 ? 'I420' : 'BGRX', codedWidth: width, codedHeight: height, timestamp, transfer: [buffer],
+      colorSpace: i420 ? {primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'smpte170m', fullRange: false} : undefined});
+    const keyFrame = wanted || timestamp - lastKey >= KEYFRAME_US;
+    if (keyFrame) lastKey = timestamp;
+    encoder.encode(frame, {keyFrame});
+    frame.close();
+    maxQueue = Math.max(maxQueue, encoder.encodeQueueSize);
+  }
+  consumed(sequence);
+}
+
+function encoded(chunk, metadata) {
+  if (metadata?.decoderConfig) {
+    const c = metadata.decoderConfig;
+    report({decoder: {codec: c.codec, codedWidth: c.codedWidth, codedHeight: c.codedHeight, colorSpace: c.colorSpace?.toJSON?.() ?? c.colorSpace}});
+  }
+  const buffer = new ArrayBuffer(16 + chunk.byteLength), head = new DataView(buffer);
+  head.setUint8(0, 1); head.setUint8(1, chunk.type === 'key' ? 1 : 0); head.setUint8(2, metadata?.svc?.temporalLayerId ?? 0);
+  head.setFloat64(8, chunk.timestamp, true);
+  chunk.copyTo(new Uint8Array(buffer, 16));
+  socket.send(buffer);
+}
+
+const sources = {
+  websocket() { socket.onmessage = event => encode(event.data); },
+  async http() {
+    const reader = (await fetch(q.get('frames'))).body.getReader({mode: 'byob'});
+    const size = HEADER + num('bytes');
+    for (;;) {
+      const {value, done} = await reader.read(new Uint8Array(size), {min: size});
+      if (done) return;
+      encode(value.buffer);
+    }
+  },
+  async scheme() {
+    for (;;) encode(await (await fetch(q.get('frames'))).arrayBuffer());
+  },
+  devtools() { window.push = base64 => encode(Uint8Array.fromBase64(base64).buffer); }
+};
+
+async function hardwareCodecs() {
+  const result = {};
+  for (const [name, codec] of [['VP8', 'vp8'], ['VP9', 'vp09.00.31.08'], ['AV1', 'av01.0.05M.08'], ['H.264', 'avc1.42001f']]) {
+    result[name] = {};
+    for (const hardwareAcceleration of ['prefer-hardware', 'no-preference']) {
+      const support = await VideoEncoder.isConfigSupported({codec, width, height, framerate: fps, bitrate: num('bitrate'), hardwareAcceleration})
+        .catch(() => ({supported: false}));
+      result[name][hardwareAcceleration] = support.supported;
+    }
+  }
+  return result;
+}
+
+socket.onopen = async () => {
+  try {
+    if (!window.VideoEncoder) throw new Error('WebCodecs is missing, secure context: ' + isSecureContext);
+    const config = {codec: 'vp8', width, height, framerate: fps, bitrate: num('bitrate'), latencyMode: 'realtime',
+      bitrateMode: 'variable', hardwareAcceleration: 'prefer-hardware'};
+    if (num('layers') > 1) config.scalabilityMode = 'L1T' + num('layers');
+    const hardware = (await VideoEncoder.isConfigSupported(config)).supported;
+    if (!hardware) config.hardwareAcceleration = 'no-preference';
+    encoder = new VideoEncoder({output: encoded, error: e => report({error: String(e)})});
+    encoder.configure(config);
+    Promise.resolve(sources[q.get('push')]()).catch(e => report({error: String(e)}));
+    report({ready: true, hardware, codecs: q.has('probe') ? await hardwareCodecs() : null});
+    setInterval(() => report({maxQueue}), 1000);
+  } catch (e) { report({error: String(e)}); }
+};
+</script>

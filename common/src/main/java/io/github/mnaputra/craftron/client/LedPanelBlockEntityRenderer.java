@@ -6,8 +6,10 @@ import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.client.VideotronInteractionManager.HoverTarget;
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.ScreenPlacement;
 import io.github.mnaputra.craftron.videotron.ScreenPlacement.Facet;
+import io.github.mnaputra.craftron.videotron.ScreenPlacement.Notch;
 import io.github.mnaputra.craftron.videotron.ScreenPlacement.Vector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -17,6 +19,11 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.sprite.SpriteGetter;
+import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.AABB;
@@ -32,6 +39,8 @@ import java.util.List;
  *     <li>Primary screen uses unlit emissive {@link RenderTypes#text(Identifier)} for bright, true RGB colors.</li>
  *     <li>LED dot-matrix overlay &amp; hover cursor use smooth translucent {@link RenderTypes#entityTranslucent(Identifier)}
  *     at fine pitch (64 micro-LEDs per block) so text remains crystal-sharp.</li>
+ *     <li>Casing between panels that only touch along an edge, so that the back of a bent screen is one wall. Block
+ *     models cannot do this, because they do not know how the neighboring panels are shaped.</li>
  * </ul>
  */
 public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanelBlockEntity, LedPanelRenderState> {
@@ -45,9 +54,14 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
     private static final Identifier LED_GRID_SUBTLE = CraftronConstants.id("textures/misc/led_grid_subtle.png");
     private static final Identifier LED_GRID_VIVID = CraftronConstants.id("textures/misc/led_grid_vivid.png");
     private static final Identifier POINTER_DOT = CraftronConstants.id("textures/misc/pointer_dot.png");
+    private static final SpriteId CASING_BACK = new SpriteId(TextureAtlas.LOCATION_BLOCKS, CraftronConstants.id("block/led_panel_back"));
+    private static final SpriteId CASING_SIDE = new SpriteId(TextureAtlas.LOCATION_BLOCKS, CraftronConstants.id("block/led_panel_side"));
 
+    private final SpriteGetter sprites;
+
+    /** Keeps nothing about single screens; their GPU textures are managed by {@link VideotronClientManager}. */
     public LedPanelBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
-        // Stateless renderer; GPU textures are managed by VideotronClientManager
+        this.sprites = context.sprites();
     }
 
     @Override
@@ -69,6 +83,7 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
 
         if (state.isController) {
             state.placement = blockEntity.placement();
+            extractNotchLight(blockEntity, state);
             state.textureId = VideotronClientManager.getInstance().prepareDisplayTexture(blockEntity);
             HoverTarget hover = VideotronInteractionManager.getInstance().currentHover();
             if (hover != null && hover.controllerPos().equals(blockEntity.getBlockPos())) {
@@ -84,6 +99,27 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
         }
     }
 
+    private static void extractNotchLight(LedPanelBlockEntity blockEntity, LedPanelRenderState state) {
+        List<Notch> notches = state.placement.notches();
+        if (state.notchLight.length != notches.size()) {
+            state.notchLight = new int[notches.size()][];
+        }
+        if (notches.isEmpty() || blockEntity.getLevel() == null) {
+            return;
+        }
+        state.shade = blockEntity.getLevel().dimensionType().cardinalLightType().get();
+        int rows = (int) state.placement.height();
+        for (int i = 0; i < notches.size(); i++) {
+            IntPos cell = notches.get(i).cell();
+            int[] light = new int[rows + 1];
+            for (int row = 0; row <= rows; row++) {
+                light[row] = LightCoordsUtil.getLightCoords(
+                        blockEntity.getLevel(), new BlockPos(cell.x(), cell.y() + row, cell.z()));
+            }
+            state.notchLight[i] = light;
+        }
+    }
+
     @Override
     public void submit(
             LedPanelRenderState state,
@@ -91,7 +127,13 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
             SubmitNodeCollector submitNodeCollector,
             CameraRenderState cameraRenderState
     ) {
-        if (!state.isController || state.textureId == null) {
+        if (!state.isController) {
+            return;
+        }
+        if (!state.placement.notches().isEmpty()) {
+            submitCasing(submitNodeCollector, poseStack, state);
+        }
+        if (state.textureId == null) {
             return;
         }
 
@@ -124,6 +166,53 @@ public class LedPanelBlockEntityRenderer implements BlockEntityRenderer<LedPanel
             submitPatch(submitNodeCollector, poseStack, state, RenderTypes.entityTranslucent(POINTER_DOT), CURSOR_OFFSET,
                     s - CURSOR_RADIUS, s + CURSOR_RADIUS, t - CURSOR_RADIUS, t + CURSOR_RADIUS, 1f, 1f, true);
         }
+    }
+
+    /** Closes the gaps behind the screen with the same look and light as the block models beside them. */
+    private void submitCasing(SubmitNodeCollector collector, PoseStack poseStack, LedPanelRenderState state) {
+        TextureAtlasSprite back = sprites.get(CASING_BACK);
+        TextureAtlasSprite side = sprites.get(CASING_SIDE);
+        List<Notch> notches = state.placement.notches();
+        int rows = (int) state.placement.height();
+        Vector block = new Vector(state.blockPos.getX(), state.blockPos.getY(), state.blockPos.getZ());
+        collector.submitCustomGeometry(poseStack, RenderTypes.solidMovingBlock(), (PoseStack.Pose pose, VertexConsumer vc) -> {
+            for (int i = 0; i < notches.size(); i++) {
+                Notch notch = notches.get(i);
+                int[] light = state.notchLight[i];
+                if (light == null) {
+                    continue;
+                }
+                Vector edge = notch.edge().minus(block);
+                Vector left = notch.left().minus(block);
+                Vector right = notch.right().minus(block);
+                float shade = (state.shade.north() + state.shade.east()) / 2;
+                for (int row = 0; row < rows; row++) {
+                    Vector below = new Vector(0, row, 0);
+                    Vector above = new Vector(0, row + 1, 0);
+                    emitCasing(vc, pose, left.plus(below), back, 0, 1, shade, light[row]);
+                    emitCasing(vc, pose, right.plus(below), back, 1, 1, shade, light[row]);
+                    emitCasing(vc, pose, right.plus(above), back, 1, 0, shade, light[row]);
+                    emitCasing(vc, pose, left.plus(above), back, 0, 0, shade, light[row]);
+                }
+                Vector top = new Vector(0, rows, 0);
+                emitCasing(vc, pose, left.plus(top), side, 0, 1, state.shade.up(), light[rows]);
+                emitCasing(vc, pose, right.plus(top), side, 1, 1, state.shade.up(), light[rows]);
+                emitCasing(vc, pose, edge.plus(top), side, 1, 0, state.shade.up(), light[rows]);
+                emitCasing(vc, pose, edge.plus(top), side, 1, 0, state.shade.up(), light[rows]);
+                emitCasing(vc, pose, right, side, 1, 1, state.shade.down(), light[0]);
+                emitCasing(vc, pose, left, side, 0, 1, state.shade.down(), light[0]);
+                emitCasing(vc, pose, edge, side, 0, 0, state.shade.down(), light[0]);
+                emitCasing(vc, pose, edge, side, 0, 0, state.shade.down(), light[0]);
+            }
+        });
+    }
+
+    private static void emitCasing(
+            VertexConsumer vc, PoseStack.Pose pose, Vector position, TextureAtlasSprite sprite, float u, float v, float shade, int light) {
+        vc.addVertex(pose, (float) position.x(), (float) position.y(), (float) position.z())
+                .setColor(shade, shade, shade, 1f)
+                .setUv(sprite.getU(u), sprite.getV(v))
+                .setLight(light);
     }
 
     /**

@@ -68,7 +68,7 @@ Banyak mod browser di Minecraft berhenti terurus setiap kali versi game naik kar
 | **M2: Interaksi & Remote** | `0.2.1` | Selesai | Upload GPU langsung + dirty rect, anti-culling multiblock, LUT kecerahan, grid LED halus, klik/scroll raycast, Mode Ketik, item Remote |
 | **M3: Audio Spasial & Budget** | `0.3.1` | Dirilis | Redaman jarak & stereo pan, volume/mute per layar, FPS adaptif, batas Chromium aktif, jeda menu pause & pixel pipeline double-buffered |
 | **M4: Multiplayer & Redstone** | `0.4.2` | Dirilis | Sync URL/video/scroll 2 arah (Mode A), isolasi iklan, proteksi SSRF/domain, hak akses, Redstone, preset 1–15, kunci profil & throttling unfocused/log resource |
-| **M5: Layar Lengkung & Sudut** | `0.5.1` | Dirilis | Panel lengkung yang menyesuaikan bentuk sendiri untuk sudut luar bulat/tajam, sudut dalam, lengkungan & pilar, satu halaman menyambung, hover/klik/scroll & resize akurat |
+| **M5: Layar Lengkung & Sudut** | `0.5.2` | Dirilis | Panel lengkung yang menyesuaikan bentuk sendiri untuk sudut luar bulat/tajam, sudut dalam, lengkungan & pilar, satu halaman menyambung, hover/klik/scroll & resize akurat |
 | **M6: Host Streaming (Mode B)** | `0.6.0` | Rencana | Mode opsional streaming 1 browser VP8/Opus lewat host-relay & port khusus (setelah uji spike) |
 
 ---

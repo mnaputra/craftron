@@ -403,6 +403,42 @@
     },
     {
       "from": [
+        0,
+        0,
+        16
+      ],
+      "to": [
+        1.5683,
+        16,
+        16
+      ],
+      "faces": {
+        "south": {
+          "texture": "#back",
+          "cullface": "south"
+        }
+      }
+    },
+    {
+      "from": [
+        16,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        1.5683
+      ],
+      "faces": {
+        "east": {
+          "texture": "#side",
+          "cullface": "east"
+        }
+      }
+    },
+    {
+      "from": [
         -1.5683,
         0.02,
         15.923

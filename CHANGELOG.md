@@ -10,7 +10,20 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
+- **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after Windows Phase 6A verification).
+
+---
+
+## [0.5.2] - 2026-12-29
+
+### Added
+- Standalone stream benchmark for Milestone 6 Phase 6A (`./gradlew :browser-core:streamBench`, packaged via `streamBenchJar`). It is a separate developer/QA tool and is not bundled into the mod JARs.
+
+### Fixed
+- Videos and sounds whose address redirects to another website (typically a CDN) no longer go silent for good. They now fade with distance like other media from foreign websites. The same goes for media in sandboxed iframes, and for media that gets its `crossorigin` attribute only after loading.
+- The back of a bent screen is one closed wall. Panels in a diagonal row and beside a hollow curve used to look like separate pillars with narrow gaps to look through.
+- Quitting the game while a web page is open no longer hangs now and then. Two threads could wait for each other forever while Chromium shut down, so the game process never ended. Quitting while a page is still opening could crash instead, which is fixed as well.
+- Linux: Chromium starts in a new game directory. Before, every screen stayed on the standby image and the log said `ContentMainRun failed with exit code 28`, because Chromium asks to accept its terms on the first start of a browser profile and closed that window before anyone could answer. Existing browser profiles keep their logins.
 
 ---
 
@@ -193,7 +206,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/mnaputra/craftron/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/mnaputra/craftron/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mnaputra/craftron/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mnaputra/craftron/compare/v0.4.1...v0.4.2

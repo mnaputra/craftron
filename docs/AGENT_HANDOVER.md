@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.5.1+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.5.2+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.5.1`)
+## 1. Current Project State (As of `v0.5.2`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -40,14 +40,15 @@
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
   - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
   - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
-- **Milestone 5 (`v0.5.0`) & Patch (`v0.5.1`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
+- **Milestone 5 (`v0.5.0`) & Patches (`v0.5.1`, `v0.5.2`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
   - `craftron:curved_led_panel` block with stair-like self-fitting shapes (outer sharp/round corners, inner corners, hollow curves, 45° diagonals, closed pillars), continuous strip topology (`CurvedMultiblockSolver` / `ColumnPath` / `PanelSegment`), multi-facet rendering, surface-distributed spatial audio, and multi-segment 3D raycast (`§3.14`).
   - Bundled fixes in `v0.5.0`: explicit JCEF native startup failure reporting & fast shutdown (PR #9), Linux/macOS scroll direction fix (`WheelRotation`, PR #10), and NeoForge `iconFile`/`bannerFile` metadata fix (PR #11).
   - Released in `v0.5.1`: resolution-change black-bar/letterbox repaint fix (`CraftronOsrBrowser.resizeViewport` + `VideotronClientManager`, PR #12).
-  - **QA:** Full M5 checklist (Sections 1–9) signed off by Naufal ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)).
+  - Released in `v0.5.2`: redirected non-CORS media audio probe (`SpatialAudioScript`, PR #13), closed rear casing notches behind diagonal/hollow curved screens (`ScreenPlacement.notches()` + `submitCasing`, PR #15), AWT EDT `CefApp.dispose()` exit-deadlock fix (`JcefBrowserEngine.disposeAfterPages`, PR #16), Linux `--no-first-run` EULA fix (PR #18), and standalone Phase 6A stream benchmark harness (`browser-core/src/bench`, PR #14).
+  - **QA:** M5 Sections 1–9 signed off; Sections 10–12 ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)) and Phase 6A Windows benchmark ([`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)) ready for unified `v0.5.2` testing.
 
 ### Next Up
-- **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`).
+- **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`). The Linux gate passed; the Windows run is pending ([`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md), [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)). Read §4 of the report before starting Phase 6B.
 - **Phase 6B (`v0.6.0`):** **Milestone 6 — Mode B: True Single-Browser Host-Streamed Video & Audio**, finalized in [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md).
 
 ---
@@ -77,7 +78,7 @@ craftron/
 │       ├── ResourceMonitor.java        # Memory/CPU of the game, Chromium and the computer; never on the render thread
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
-│           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
+│           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded shutdown
 │           ├── JcefBrowserSurface.java # BrowserSurface implementation
 │           ├── MediaPauseScript.java   # Pauses/resumes page media together with the game
 │           ├── PageReport.java         # Parses one (untrusted) message of PageSyncScript
@@ -143,6 +144,7 @@ craftron/
 ├── neoforge/                           # Thin NeoForge 26.4.1 adapter (JarJar bundles browser-core + AABB override)
 └── docs/
     ├── AGENT_HANDOVER.md               # This document
+    ├── M6_PHASE_6A_REPORT.md           # Results of the Phase 6A stream benchmark (browser-core/src/bench)
     ├── M6_MODE_B_SPEC.md               # Finalized Phase 6A spike & Mode B streaming architecture spec
     ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
     ├── QA_CHECKLIST_M2.md              # Completed M2 + v0.2.1 Windows QA checklist
@@ -176,11 +178,16 @@ craftron/
    - Block sounds use `BlockSoundSets.METAL` (`net.minecraft.world.level.block.sounds.BlockSoundSets`).
    - BlockEntityRenderers register into `BuiltInClientRegistries.BLOCK_ENTITY_RENDERER` (Fabric) / `DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, MOD_ID)` (NeoForge).
 8. **WebAudio Capture Is Irreversible (`SpatialAudioScript`):**
-   - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:`, same-origin, or `crossorigin` media; scale `el.volume` for everything else.
+   - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:` media and media that passes the `captureStream()` probe; scale `el.volume` for everything else.
+   - Never decide by address: `currentSrc` keeps the original URL after a redirect, so a same-origin URL may play media of another origin (typically a CDN). `captureStream()` throws `SecurityError` for exactly the media Web Audio would silence, but only once the element has data (`readyState >= 1`); before that it succeeds for everything.
+   - The probe has side effects to contain: Chromium adds live tracks to the returned stream whenever the element loads something else (stop them in `onaddtrack`), and stopping them cuts off a stream the page has taken from the same element (such elements are not probed).
 9. **Native Browser Creation Is Asynchronous:**
    - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
 10. **Closing & Focusing Native Browsers (`CraftronOsrBrowser`):**
    - `CefBrowser.close(true)` alone is vetoed by JCEF: the page stays alive and audible, `CefApp` never terminates, and the game process hangs on exit. Always use `closeForGood()`, and never close inside `onAfterCreated` (native crash).
+   - **Lock order at exit:** `CefApp.dispose()` locks the `CefApp` and then the browser map of each `CefClient`. A closing page (`CefClient.onBeforeClose` → `cleanupBrowser`) locks them the other way around, on the AWT event thread. Disposing on any other thread can therefore deadlock, and the process never ends. Dispose only through `JcefBrowserEngine.disposeAfterPages`, which waits (max 3 s) for all pages to close and then disposes in an AWT event of its own. Waiting for `onBeforeClose` alone is not enough, because JCEF takes these locks after calling it.
+   - For the same reason, do not use `CefAppBuilder.build()`: it adds a shutdown hook that calls `CefApp.dispose()` on its own thread. The engine calls `install()` and `CefInitializer.initialize()` instead, and has its own hook.
+   - This was reproduced and tested on Linux. Windows uses the same message pump on the AWT event thread. macOS pumps on the AppKit thread instead, so there the wait only makes the deadlock unlikely.
    - Forward `setFocus` only on changes; `CefClient.onGotFocus` calls it back and recurses until `StackOverflowError`.
    - `getUIComponent()` must not return `null`.
 11. **Detecting the Pause Menu:**
@@ -191,6 +198,7 @@ craftron/
    - Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
    - `UrlSanitizer` only normalizes and permits private addresses. Always run `NavigationRules.check` before showing a URL that a player or a stored preset supplies.
    - Chromium allows one process per `root_cache_path`. A second process reports `READY` but never opens a page, so always take the path from `ProfileDirectory.claim`.
+   - Never drop `--no-first-run`. On Linux, Chromium shows a terms dialog (`ShowEulaDialog`) when the profile has neither a `First Run` nor an `EULA Accepted` file. JCEF renders off-screen with CEF's external message pump, whose `Run` returns after 10 ms, so the dialog closes unanswered and the start ends with exit code 28 (`CHROME_RESULT_CODE_EULA_REFUSED`). This happens in every Linux session (X11 and Wayland, with or without a desktop), and CEF ignores `initial_preferences`. With the switch, Chromium never writes `First Run`, so it is needed on every start, not only the first.
    - After `wasResized`, the last frame of a page that does not move can keep the old size, with the new layout letterboxed into it. `VideotronClientManager` therefore repeats `BrowserSurface.resize` periodically, which asks for a repaint until the frame has the right size.
 13. **Shared Screens (Mode A) Invariants:**
    - Every client reports only outcomes that follow an input of its own player (`DisplaySync.onPlayerAction/onPlayerWheel`), or its own playback while it is the leader. Reporting anything else makes clients answer each other's redirects, autoplay, and ads forever.
@@ -212,6 +220,7 @@ craftron/
    - Neighboring facets share the exact same `double` corner values. Computing a corner twice leaves hairline gaps.
    - Outlines are boxes that reach a little in front of a curved surface. Never project the outline hit onto the screen; use `LedPanelBlockEntity.lookedAt(eye, hit)`, which follows the line of sight to the surface.
    - A closed ring (`ScreenPlacement.closed()`) starts at the old controller, so the page does not turn around the pillar when a panel is replaced.
+   - Panels that continue each other diagonally touch only along one upright edge. `ScreenPlacement.notches()` lists these gaps and `LedPanelBlockEntityRenderer.submitCasing` closes them, because a block model does not know how its neighbors are shaped.
    - `assets/craftron/models/block/curved_led_panel_*.json` use rotated elements that match `CURVE_SEGMENTS = 8`. Changing the number of segments means regenerating them.
 
 ---
