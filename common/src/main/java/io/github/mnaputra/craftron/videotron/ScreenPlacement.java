@@ -77,14 +77,28 @@ public final class ScreenPlacement {
         }
     }
 
+    /**
+     * Gap behind two panels that only touch along an upright edge, like neighbors in a diagonal row. It is a triangle
+     * seen from above, and closing it makes the casing of both panels one wall.
+     *
+     * @param edge   where the panels touch, at the bottom of the screen
+     * @param left   back corner of one panel, on the left when looking at the casing
+     * @param right  back corner of the other panel
+     * @param normal away from the screen, length 1
+     * @param cell   lowest block position the gap lies in
+     */
+    public record Notch(Vector edge, Vector left, Vector right, Vector normal, IntPos cell) {}
+
     private final List<Facet> facets;
+    private final List<Notch> notches;
     private final double length;
     private final double height;
     private final boolean closed;
     private final Vector center;
 
-    private ScreenPlacement(List<Facet> facets, double length, double height, boolean closed) {
+    private ScreenPlacement(List<Facet> facets, List<Notch> notches, double length, double height, boolean closed) {
         this.facets = List.copyOf(facets);
+        this.notches = List.copyOf(notches);
         this.length = length;
         this.height = height;
         this.closed = closed;
@@ -108,7 +122,7 @@ public final class ScreenPlacement {
         Facet facet = new Facet(
                 origin, origin.plus(right.times(width)), right, new Vector(basis.ux, basis.uy, basis.uz), normal,
                 0, width, 0, 1, normal, normal);
-        return new ScreenPlacement(List.of(facet), width, Math.max(1, heightBlocks), false);
+        return new ScreenPlacement(List.of(facet), List.of(), width, Math.max(1, heightBlocks), false);
     }
 
     /**
@@ -136,10 +150,41 @@ public final class ScreenPlacement {
         int last = columns.size() - 1;
         boolean closed = last > 0 && CurvedMultiblockSolver.joins(
                 cells.get(last), columns.get(last), cells.getFirst(), columns.getFirst());
-        return along(path, Math.max(1, heightBlocks), closed);
+        List<Notch> notches = new ArrayList<>();
+        for (int i = closed ? 0 : 1; i < columns.size(); i++) {
+            int before = i > 0 ? i - 1 : last;
+            Notch notch = notchBetween(cells.get(before), columns.get(before), cells.get(i), columns.get(i));
+            if (notch != null) {
+                notches.add(notch);
+            }
+        }
+        return along(path, notches, Math.max(1, heightBlocks), closed);
     }
 
-    private static ScreenPlacement along(List<Vector> path, double height, boolean closed) {
+    /**
+     * @return {@code null} if the blocks share a side, which leaves no gap
+     */
+    private static Notch notchBetween(IntPos a, PanelProfile left, IntPos b, PanelProfile right) {
+        int dx = b.x() - a.x();
+        int dz = b.z() - a.z();
+        if (Math.abs(dx) != 1 || Math.abs(dz) != 1) {
+            return null;
+        }
+        Vector edge = new Vector(Math.max(a.x(), b.x()), a.y(), Math.max(a.z(), b.z()));
+        // Of the two other blocks around the edge, one is in front of the screen and one behind it
+        int frontX = -CurvedMultiblockSolver.headingZ(left) - CurvedMultiblockSolver.headingZ(right);
+        int frontZ = CurvedMultiblockSolver.headingX(left) + CurvedMultiblockSolver.headingX(right);
+        int backX = frontX * dx - frontZ * dz < 0 ? dx : -dx;
+        int backZ = backX == dx ? -dz : dz;
+        IntPos cell = new IntPos(a.x() + (backX == dx ? dx : 0), a.y(), a.z() + (backX == dx ? 0 : dz));
+        Vector besideX = edge.plus(new Vector(backX, 0, 0));
+        Vector besideZ = edge.plus(new Vector(0, 0, backZ));
+        Vector normal = new Vector(backX, 0, backZ).times(Math.sqrt(0.5));
+        boolean xIsRight = besideX.minus(besideZ).dot(new Vector(normal.z(), 0, -normal.x())) > 0;
+        return new Notch(edge, xIsRight ? besideZ : besideX, xIsRight ? besideX : besideZ, normal, cell);
+    }
+
+    private static ScreenPlacement along(List<Vector> path, List<Notch> notches, double height, boolean closed) {
         int count = path.size() - 1;
         double[] starts = new double[count + 1];
         Vector[] rights = new Vector[count];
@@ -162,7 +207,7 @@ public final class ScreenPlacement {
                     starts[i], starts[i + 1] - starts[i], starts[i] / length, starts[i + 1] / length,
                     miter(before, normals[i]), miter(normals[i], after)));
         }
-        return new ScreenPlacement(facets, length, height, closed);
+        return new ScreenPlacement(facets, notches, length, height, closed);
     }
 
     private static Vector miter(Vector a, Vector b) {
@@ -172,6 +217,11 @@ public final class ScreenPlacement {
     /** Pieces from left to right. */
     public List<Facet> facets() {
         return facets;
+    }
+
+    /** Gaps between the casings of the panels. */
+    public List<Notch> notches() {
+        return notches;
     }
 
     /** Length along the surface in blocks. */

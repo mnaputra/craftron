@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- The back of a bent screen is one closed wall. Panels in a diagonal row and beside a hollow curve used to look like separate pillars with narrow gaps to look through.
+
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 

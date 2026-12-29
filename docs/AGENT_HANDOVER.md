@@ -214,6 +214,7 @@ craftron/
    - Neighboring facets share the exact same `double` corner values. Computing a corner twice leaves hairline gaps.
    - Outlines are boxes that reach a little in front of a curved surface. Never project the outline hit onto the screen; use `LedPanelBlockEntity.lookedAt(eye, hit)`, which follows the line of sight to the surface.
    - A closed ring (`ScreenPlacement.closed()`) starts at the old controller, so the page does not turn around the pillar when a panel is replaced.
+   - Panels that continue each other diagonally touch only along one upright edge. `ScreenPlacement.notches()` lists these gaps and `LedPanelBlockEntityRenderer.submitCasing` closes them, because a block model does not know how its neighbors are shaped.
    - `assets/craftron/models/block/curved_led_panel_*.json` use rotated elements that match `CURVE_SEGMENTS = 8`. Changing the number of segments means regenerating them.
 
 ---
