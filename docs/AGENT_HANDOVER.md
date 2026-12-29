@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.4.1+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.4.2+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.4.1`)
+## 1. Current Project State (As of `v0.4.2`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -32,13 +32,14 @@
   - Pause-menu suspension (`DisplayActivity`, `MediaPauseScript`, `isPaused() || gui.isPausing()`) stopping media playback, audio polling, and GPU uploads behind `ESC`/pause screens, plus double-buffered `BrowserFrameBuffer`, vectorizable 32-bit `ColorAdjustment`, multi-rect `DirtyRegion`, and `maxRenderFps`/`maxRenderFpsHighRes` client config caps.
   - Custom `512x512` `CT` mod icon (`assets/craftron/icon.png`) and bilingual `README.md` / `README.id.md`.
   - **QA:** Full M3 checklist (Sections 1–7) signed off by Naufal on `v0.3.1` ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
-- **Milestone 4 (`v0.4.0`) & Patch (`v0.4.1`) — Mode A Multiplayer Sync, Server Rules, Redstone & Profile Lock:**
+- **Milestone 4 (`v0.4.0`) & Patches (`v0.4.1`, `v0.4.2`) — Mode A Multiplayer Sync, Server Rules, Redstone, Profile Lock & Resource Control:**
   - Pure-Java outcome-based 2-way session sync (`DisplaySync`, `SharedDisplayState`, `SyncConflictResolver`, `PageAddresses`) + `PageSyncScript` (`CefMessageRouter` / `CefDisplayHandler.onAddressChange`) sharing URL, play/pause, timestamp, playback rate, and scroll across players with ad-desync isolation, private login-page keeping, late-joiner catch-up, and controller-break settings handover.
   - Centralized C2S & S2C payload registration (`CraftronNetwork`, `PROTOCOL_VERSION = "4"`), `VideotronServer`, `ActionThrottle`, and `IPlatformHelper.sendToTracking`/`sendToPlayer`.
   - Server rules & SSRF guard (`CraftronServerConfig`, `NavigationRules`, `PrivateNetworks`, JCEF `NavigationHandler`) enforcing max size, permissions, domain allow/block lists, and `blockPrivateNetworks` (`config/craftron-server.json`).
   - Redstone `IGNORE` / `POWER_SWITCH` / `PRESET_SELECTOR` (1–15) with `VideotronPresetScreen` editor.
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
-  - **QA:** Released in `v0.4.1` — awaiting Naufal's Windows multiplayer QA ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
+  - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
+  - **QA:** Released in `v0.4.2` — awaiting Naufal's Windows multiplayer QA ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
 
 ### Next Up
 - **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons** (`feat/m5-curved-corner`, branched from `develop`).

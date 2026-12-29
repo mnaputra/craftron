@@ -66,7 +66,7 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **M1: Videotron MVP** | `0.1.0` | Done | 6-face multiblock panels, JCEF auto-downloader, URL/resolution/power GUI & sync |
 | **M2: Interaction & Remote** | `0.2.1` | Done | Direct GPU upload with dirty rects, anti-cull bounds, brightness LUT, fine LED grid, raycast click/scroll, Keyboard Mode, Remote item |
 | **M3: Spatial Audio & Budget** | `0.3.1` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget, pause-menu suspend & double-buffered pixels |
-| **M4: Multiplayer & Redstone** | `0.4.1` | Released | 2-way URL/playback/scroll sync (Mode A) with ad isolation, SSRF & domain rules, permissions, Redstone switch, 1–15 preset selector & multi-instance profile lock |
+| **M4: Multiplayer & Redstone** | `0.4.2` | Released | 2-way URL/playback/scroll sync (Mode A), ad isolation, SSRF & domain rules, permissions, Redstone, 1–15 presets, multi-instance profile lock & unfocused FPS/resource diagnostics |
 | **M5: Curved & Corner Screens** | `0.5.0` | Planned | Concave/convex panels and 90° wrap-around corners with continuous UV mapping |
 | **M6: Host Streaming (Mode B)** | `0.6.0` | Planned | Optional single-browser VP8/Opus host-relay streaming over a dedicated port (follows standalone spike) |
 
