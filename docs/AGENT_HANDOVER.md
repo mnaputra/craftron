@@ -43,10 +43,12 @@
 - **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
   - `craftron:curved_led_panel` block with stair-like self-fitting shapes (outer sharp/round corners, inner corners, hollow curves, 45° diagonals, closed pillars), continuous strip topology (`CurvedMultiblockSolver` / `ColumnPath` / `PanelSegment`), multi-facet rendering, surface-distributed spatial audio, and multi-segment 3D raycast (`§3.14`).
   - Bundled fixes in `v0.5.0`: explicit JCEF native startup failure reporting & fast shutdown (PR #9), Linux/macOS scroll direction fix (`WheelRotation`, PR #10), and NeoForge `iconFile`/`bannerFile` metadata fix (PR #11).
-  - **QA:** Windows QA checklist ready at [`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md) (pending sign-off).
+  - Post-`v0.5.0` on `develop`: resolution-change black-bar/letterbox repaint fix (PR #12, queued for `v0.5.1`).
+  - **QA:** Full M5 checklist (Sections 1–9) signed off by Naufal ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)).
 
 ### Next Up
-- **Spike (No Release):** 720p whole-page WebCodecs VP8/Opus + WebAudio `captureStream` CPU/latency benchmark on Windows, then **Milestone 6 (`v0.6.0`) — Mode B Host-Streamed Single Browser**.
+- **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`).
+- **Phase 6B (`v0.6.0`):** **Milestone 6 — Mode B: True Single-Browser Host-Streamed Video & Audio**, finalized in [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md).
 
 ---
 
@@ -141,10 +143,12 @@ craftron/
 ├── neoforge/                           # Thin NeoForge 26.4.1 adapter (JarJar bundles browser-core + AABB override)
 └── docs/
     ├── AGENT_HANDOVER.md               # This document
+    ├── M6_MODE_B_SPEC.md               # Finalized Phase 6A spike & Mode B streaming architecture spec
     ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
     ├── QA_CHECKLIST_M2.md              # Completed M2 + v0.2.1 Windows QA checklist
-    ├── QA_CHECKLIST_M3.md              # M3 Windows QA checklist
-    └── QA_CHECKLIST_M4.md              # M4 multiplayer, server rules & redstone QA checklist
+    ├── QA_CHECKLIST_M3.md              # Completed M3 Windows QA checklist
+    ├── QA_CHECKLIST_M4.md              # Completed M4 multiplayer, server rules & redstone QA checklist
+    └── QA_CHECKLIST_M5.md              # Completed M5 curved/corner screens & resize fix QA checklist
 ```
 
 ---
@@ -256,8 +260,8 @@ craftron/
 4. **Unit Tests Required:**
    - Pure-Java JUnit 5 tests for `SyncConflictResolver` (`stateRevision`, anti-echo, timestamp drift math, ad-isolation rules), `CraftronServerConfig` (domain matching + SSRF private-network blocking), and `RedstoneMode` `0..15` preset mapping.
 
-### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Released — QA Pending)
-**Target Branch:** `feat/m5-curved-corner` (merged into `develop` via PR #8, tagged `v0.5.0`; how it was built: §3.14)
+### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Released — QA Signed Off)
+**Target Branch:** `feat/m5-curved-corner` (merged into `develop` via PR #8, tagged `v0.5.0`; how it was built: §3.14; post-`v0.5.0` resize fix merged in PR #12)
 
 1. **Curved & Corner LED Panels (`craftron:curved_led_panel` + `LedPanelBlock` Compatibility):**
    - Introduce `craftron:curved_led_panel` (or inner/outer 90° corner + multi-segment arc panels supporting horizontal walls N/S/E/W and seamlessly joining adjacent flat `LedPanelBlock` columns) with blockstate, item, block/item models, `en_us`/`id_id` translations, Creative tab entry, loot table, and crafting recipe JSON.
@@ -271,17 +275,21 @@ craftron/
    - Update `VideotronRaycast` to intersect / project 3D hits onto the curved/corner strip segments so hovering, clicking, and scrolling work accurately on angled/corner panels.
 4. **Unit Tests & QA Required:**
    - Pure-Java JUnit 5 coverage for `CurvedMultiblockSolver` (straight + 90° inner/outer corner + multi-segment curve UV continuity, right-hand normal orientation, max width/height splitting), `ScreenPlacement` bounds/distance, and `VideotronRaycast` multi-segment projection.
-   - Create `docs/QA_CHECKLIST_M5.md` and run `./gradlew check build --no-daemon` across all 4 modules.
+   - Signed off in [`docs/QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md) (Sections 1–9).
 
-### Milestone 6 (`v0.6.0`, After Standalone 720p WebCodecs+Audio Spike) — Mode B: Optional Host-Streamed Single Browser
-**Target Branch:** `feat/m6-host-stream` (branched from `develop`)
+### Milestone 6 (`v0.6.0`) — Mode B: True Single-Browser Host-Streamed Video & Audio (Finalized Plan)
+> **Full Engineering Specification:** Read [`docs/M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md) before writing any code.
 
-1. **Pre-requisite Spike (No Release):** Benchmark whole-page 720p encoding (`onPaint` -> WebCodecs VP8/Opus via hidden Chromium surface) + WebAudio `captureStream` on Windows laptop; proceed only if extra CPU < 1 core and end-to-end latency < 1s.
-2. **Host-Player + Server Relay Architecture (Server-Owner Opt-In):**
-   - Second `BrowserSurface` implementation that streams encoded VP8/Opus over a **dedicated secondary TCP port** (token-authenticated via Minecraft handshake, dropping stale frames on queue congestion — never blocking Minecraft's main Netty TCP channel).
-   - Host session must use a blank shared profile (never the host's personal Google profile) and is **exempt** from `v0.3.1` ESC-pause and chunk-unload shutdown while actively hosting.
-   - Mode B is **built on top of Mode A**: when the host disconnects or degrades below fallback threshold, the server selects a new host (handing over Mode A URL/timestamp/scroll) or falls back cleanly to Mode A. Raw `(u, v)` click/key relay is enabled **only** in Mode B because only one browser exists.
-   - Future extension after M6: optional standalone headless Companion Server JAR built from `browser-core` (Linux requires Xvfb; keep `blockPrivateNetworks` enforced).
+**Execution Sequence (Two-Stage Gate):**
+1. **Phase 6A — Pre-Requisite Whole-Page Benchmark Spike (`spike/m6-encode-bench`, No Release):**
+   - Benchmark `onPaint` (`720p30` / `480p30`) → Chromium WebCodecs `VideoEncoder` (VP8) + `SpatialAudioScript` WebAudio `MediaStreamDestination` → WebCodecs `AudioEncoder` (Opus 48 kHz) → shared hidden `ViewerStreamSurface` decoder (`BrowserFrameBuffer`).
+   - **Go/No-Go Gate:** Extra host CPU `< 1` core (target `<= 65%` on Windows laptop), E2E latency `< 1000 ms`, zero OOM over 5 minutes continuous YouTube playback, clean non-CORS audio detection.
+2. **Phase 6B — Full Mode B Implementation (`feat/m6-host-stream` → `v0.6.0`, After Phase 6A Passes):**
+   - **Dedicated Secondary TCP Relay (`StreamRelayServer`):** Token-authenticated via MC `CraftronNetwork` (`PROTOCOL_VERSION = "5"`), keyframe-aligned drop-tail ring buffer (`KeyframeRingBuffer`) so slow viewers never stall gameplay ticks or the host, configurable `streamRelayPort` (`25575`), adaptive `720p30 → 480p30 → 480p15` ladder.
+   - **Ephemeral Blank Host Profile & Exemption:** `createIsolatedHostSurface(...)` uses a blank `CefRequestContext` (never the host's personal profile) and is exempt from `OFF_SCREEN_PAUSE_DELAY_MS` / `BrowserBudget` eviction while hosting.
+   - **Mode A Hybrid Failover & Raw Input Relay:** Host shadows Mode A `(url, mediaTime, playing, scroll)` every 2s so host disconnect/crash triggers seamless `HostElection` handover (`hostEpoch`-fenced) or clean fallback to Mode A. Raw `(u, v)` mouse/wheel/key relay (`RelayInputPayload`) is enabled **only** in Mode B with reach/permission/throttle checks and HUD attribution.
+   - **Viewer Spatial & M5 Compatibility:** `ViewerStreamSurface` implements `BrowserSurface`, writing decoded frames to `BrowserFrameBuffer` and spatialized WebAudio through `SpatialAudioCalculator`, preserving M5 curved/corner screens and stereo panning automatically.
+   - **Future Post-M6 (`v0.7.0`):** Standalone headless Companion JAR from `browser-core` using the exact same `StreamFrameCodec` + `StreamRelayServer`.
 
 ---
 
@@ -294,7 +302,7 @@ To keep collaboration crystal-clear between Naufal (PO/QA), Antigravity (Lead Ar
    git fetch origin
    git checkout develop
    git pull origin develop
-   git checkout -b feat/m5-curved-corner
+   git checkout -b spike/m6-encode-bench
    ```
 2. **Verify locally before pushing:**
    ```bash
