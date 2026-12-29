@@ -71,4 +71,40 @@ class LocalStreamBridgeTest {
         assertEquals(LocalStreamBridge.OPCODE_TEXT, msg.opcode());
         assertArrayEquals(expected, msg.data());
     }
+
+    @Test
+    void reusesScratchBufferAcrossMultipleFragmentedMessages() throws IOException {
+        int len = 12 + StreamI420.byteCount(854, 480);
+        byte[] frame1 = new byte[len];
+        byte[] frame2 = new byte[len];
+        Random rng = new Random(7);
+        rng.nextBytes(frame1);
+        rng.nextBytes(frame2);
+
+        ByteArrayOutputStream wire = new ByteArrayOutputStream(len * 2 + 1024);
+        DataOutputStream out = new DataOutputStream(wire);
+        int chunkSize = 131_072;
+        for (int f = 0; f < 2; f++) {
+            byte[] src = f == 0 ? frame1 : frame2;
+            for (int offset = 0, part = 0; offset < src.length; offset += chunkSize, part++) {
+                int partLen = Math.min(chunkSize, src.length - offset);
+                byte[] slice = new byte[partLen];
+                System.arraycopy(src, offset, slice, 0, partLen);
+                boolean fin = (offset + partLen >= src.length);
+                writeClientFrame(out, fin, part == 0 ? LocalStreamBridge.OPCODE_BINARY : 0, slice, 0x33445566 + f + part);
+            }
+        }
+
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(wire.toByteArray()));
+        LocalStreamBridge.ReusableBytes scratch = new LocalStreamBridge.ReusableBytes();
+        assertEquals(LocalStreamBridge.OPCODE_BINARY, LocalStreamBridge.readWebSocketMessageInto(in, null, scratch));
+        byte[] backingAfterFirst = scratch.data;
+        assertEquals(len, scratch.length);
+        assertArrayEquals(frame1, java.util.Arrays.copyOf(scratch.data, scratch.length));
+
+        assertEquals(LocalStreamBridge.OPCODE_BINARY, LocalStreamBridge.readWebSocketMessageInto(in, null, scratch));
+        org.junit.jupiter.api.Assertions.assertSame(backingAfterFirst, scratch.data, "Buffer must be reused across frames");
+        assertEquals(len, scratch.length);
+        assertArrayEquals(frame2, java.util.Arrays.copyOf(scratch.data, scratch.length));
+    }
 }

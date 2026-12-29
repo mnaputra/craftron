@@ -111,6 +111,17 @@ public final class BrowserFrameBuffer {
         paint(IntBuffer.wrap(sourceArgb), frameWidth, frameHeight, null, ColorAdjustment.NEUTRAL);
     }
 
+    /**
+     * Replaces the buffer contents with packed little-endian BGRA pixels ({@code 0xFFRRGGBB}) while preserving
+     * brightness and contrast adjustments (used by the Mode B viewer decoder to avoid an extra ByteBuffer copy).
+     */
+    public void updateFromBgraInts(int[] sourceBgra, int frameWidth, int frameHeight) {
+        if (sourceBgra == null || frameWidth <= 0 || frameHeight <= 0 || sourceBgra.length < frameWidth * frameHeight) {
+            return;
+        }
+        paint(IntBuffer.wrap(sourceBgra), frameWidth, frameHeight, null, colorAdjustment);
+    }
+
     private void paint(IntBuffer source, int frameWidth, int frameHeight, Rectangle[] dirtyRects, ColorAdjustment colors) {
         lock.lock();
         try {

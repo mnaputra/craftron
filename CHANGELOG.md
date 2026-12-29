@@ -14,6 +14,19 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ---
 
+## [0.6.5] - 2026-12-29
+
+### Changed
+- **Mode B Default Quality (`StreamQuality`, `CraftronServerConfig`, `HostElection`):** Default starting quality to `480p30` (`defaultStreamQuality` in `config/craftron-server.json`, supports `720p30`, `480p30`, `480p15`) to cut host/viewer CPU ~3× on dual-client laptops while preserving higher quality as opt-in.
+- **Mode B Automatic Quality Step-Down (`encoder.html`, `HostStreamPublisher`, `VideotronClientManager`):** Report lightweight 2 s encoder performance deltas and automatically send `HOST_STEP_DOWN` on sustained backlog/drops (never stepping below `480p15` into unintended failover).
+
+### Fixed
+- **Mode B Keyframe Storm (`HostStreamPublisher`, `ViewerStreamSurface`, `StreamRelayServer`, `encoder.html`):** Enforce a 1.5 s keyframe cooldown across relay/host/viewer, raise periodic VP8 keyframe interval to 3 s, gate startup keyframe requests until both relay and worker WebSocket are ready, and deduplicate `DecoderConfig` broadcasts.
+- **Mode B Pixel Loops, Paint Throttling & GC Churn (`StreamI420`, `BrowserFrameBuffer`, `LocalStreamBridge`, `HostStreamPublisher`):** Replace per-byte `ByteBuffer.get/put` loops with bulk `IntBuffer` row operations, add zero-bounce `StreamI420.toBgraInts` → `BrowserFrameBuffer.updateFromBgraInts` (preserving brightness/contrast), throttle host `onPaint` conversion to target stream FPS, and reuse a per-connection WebSocket reassembly buffer to eliminate ~40 MB/s viewer GC churn.
+- **Mode B Audio Stutter & IPC Overhead (`viewer.html`, `StreamAudioTapScript`, `HostStreamPublisher`):** Raise viewer jitter buffer delay to 180 ms with `latencyHint: 'playback'`, widen seamless chaining to 600 ms with a 60 ms underrun cushion, tighten decoded I420 backpressure (`posting > 1`), batch 5 Opus packets (~100 ms) with `encodeQueueSize < 16` and tail flush, and silence initial iframe `none` audio state log spam.
+
+---
+
 ## [0.6.4] - 2026-12-29
 
 ### Fixed
