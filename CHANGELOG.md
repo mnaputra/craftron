@@ -9,6 +9,11 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Mode B LAN Relay Resolution (`VideotronClientManager`):** Resolve the relay host from Minecraft's live Netty connection (`InetSocketAddress`) instead of raw `ServerData.ip` string parsing, automatically map same-machine LAN addresses to `127.0.0.1` (bypassing Windows Firewall / IPv6 scope ID failures), retry `127.0.0.1` once for LAN servers, and show a clear chat diagnostic if the relay port is genuinely unreachable.
+- **Mode B Opus Audio on 44.1 kHz Devices (`SpatialAudioScript` & `StreamAudioTapScript`):** Prefer a 48 kHz `AudioContext` (with fallback) and configure `AudioEncoder` from actual `AudioData.sampleRate` & channel count so Windows 44.1 kHz audio devices stream Opus cleanly.
+- **Mode B Encoder & Worker Stability (`encoder.html`, `JcefBrowserEngine`):** Always send frame `ack(seq)` in a `finally` block so `VideoFrame` errors can never stall the host push loop, and log internal worker console errors directly to the game log.
+
 ### Planned
 - **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 

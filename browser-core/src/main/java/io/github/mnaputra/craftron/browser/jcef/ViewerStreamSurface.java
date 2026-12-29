@@ -62,6 +62,7 @@ final class ViewerStreamSurface implements BrowserSurface {
     private volatile int streamFps;
     private volatile long lastKeyframeReqNanos = System.nanoTime() - KEYFRAME_REQUEST_INTERVAL_NANOS;
     private volatile boolean loggedFirstFrame;
+    private volatile boolean loggedFirstAudio;
 
     private ByteBuffer bgraScratch;
     private float sentGain = -1f;
@@ -194,6 +195,11 @@ final class ViewerStreamSurface implements BrowserSurface {
             case AudioChunk a -> {
                 LocalStreamBridge.WsConnection ws = decoderSocket;
                 if (ws != null) {
+                    if (!loggedFirstAudio) {
+                        loggedFirstAudio = true;
+                        LOGGER.info("Mode B viewer received first Opus audio packet ({} bytes, {} Hz, {} ch)",
+                                a.data().length, a.sampleRate(), a.channels());
+                    }
                     ByteBuffer payload = ByteBuffer.allocate(16 + a.data().length).order(ByteOrder.LITTLE_ENDIAN)
                             .put((byte) 2)
                             .put((byte) 1)

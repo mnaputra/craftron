@@ -324,6 +324,8 @@ final class HostStreamPublisher implements HostStreamHandle {
         maybePublishStats();
     }
 
+    private volatile boolean loggedFirstAudio;
+
     private void onHostAudioMessage(String jsonText) {
         if (closed) {
             return;
@@ -333,6 +335,12 @@ final class HostStreamPublisher implements HostStreamHandle {
             if (msg.has("state")) {
                 String state = msg.get("state").getAsString();
                 corsAudioBlocked = "blocked".equals(state);
+                if ("failed".equals(state)) {
+                    LOGGER.warn("Mode B host audio tap failed: {}",
+                            msg.has("error") ? msg.get("error").getAsString() : jsonText);
+                } else {
+                    LOGGER.info("Mode B host audio tap state -> {}", state);
+                }
                 return;
             }
             if (!msg.has("packets")) {
@@ -354,6 +362,11 @@ final class HostStreamPublisher implements HostStreamHandle {
                 byte[] opus = Base64.getDecoder().decode(pkt.get("d").getAsString());
                 double pagePtsMs = pkt.get("t").getAsDouble() / 1000.0 + lagMs;
                 long ptsUs = Math.max(0L, (long) ((pagePtsMs + audioClockOffsetMs) * 1000.0));
+                if (!loggedFirstAudio) {
+                    loggedFirstAudio = true;
+                    LOGGER.info("Mode B host published first Opus audio packet ({} bytes, {} Hz, {} ch)",
+                            opus.length, rate, channels);
+                }
                 relayClient.send(new AudioChunk(++audioSeq, ptsUs, rate, channels, opus));
             }
         } catch (RuntimeException ignored) {

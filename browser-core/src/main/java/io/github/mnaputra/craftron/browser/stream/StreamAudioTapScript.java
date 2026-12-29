@@ -43,6 +43,8 @@ public final class StreamAudioTapScript {
                   if(lag===Infinity||Math.abs(sampleLag-lag)>1000)lag=sampleLag;
                   else lag=Math.min(lag,sampleLag);
                   if(!enc){
+                    const sr=data.sampleRate||48000;
+                    const ch=Math.min(2,Math.max(1,data.numberOfChannels||2));
                     enc=new AudioEncoder({
                       error:e=>send({state:'failed',error:String(e)}),
                       output(chunk){
@@ -52,12 +54,12 @@ public final class StreamAudioTapScript {
                         for(let i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
                         batch.push({t:chunk.timestamp,d:btoa(bin)});
                         if(batch.length>=3){
-                          send({packets:batch,now:performance.now(),lag,rate:48000,ch:2});
+                          send({packets:batch,now:performance.now(),lag,rate:sr,ch});
                           batch=[];
                         }
                       }
                     });
-                    enc.configure({codec:'opus',sampleRate:48000,numberOfChannels:2,bitrate:96000});
+                    enc.configure({codec:'opus',sampleRate:sr,numberOfChannels:ch,bitrate:96000});
                   }
                   if(enc.state==='configured'&&enc.encodeQueueSize<8)enc.encode(data);
                   data.close();
