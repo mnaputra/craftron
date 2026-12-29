@@ -96,9 +96,14 @@ public record CraftronServerConfig(
     public static CraftronServerConfig get() {
         CraftronServerConfig config = instance;
         if (config == null) {
-            config = load(CraftronServices.PLATFORM.getGameDirectory().resolve("config").resolve("craftron-server.json"));
-            instance = config;
+            config = reload();
         }
+        return config;
+    }
+
+    public static CraftronServerConfig reload() {
+        CraftronServerConfig config = load(CraftronServices.PLATFORM.getGameDirectory().resolve("config").resolve("craftron-server.json"));
+        instance = config;
         return config;
     }
 

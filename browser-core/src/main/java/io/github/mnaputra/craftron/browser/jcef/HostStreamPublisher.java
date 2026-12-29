@@ -69,6 +69,9 @@ final class HostStreamPublisher implements HostStreamHandle {
     private volatile boolean keyframeWanted = true;
     private volatile boolean closed;
     private volatile LocalStreamBridge.WsConnection encoderSocket;
+    private volatile boolean encoderReady;
+    private volatile String lastDecoderConfig;
+    private volatile boolean loggedFirstKeyframe;
     private volatile boolean corsAudioBlocked;
     private volatile int measuredBitrateKbps;
     private final AtomicLong encodedBytesWindow = new AtomicLong();
@@ -109,6 +112,7 @@ final class HostStreamPublisher implements HostStreamHandle {
             @Override
             public void onOpen(LocalStreamBridge.WsConnection connection) {
                 encoderSocket = connection;
+                LOGGER.info("Mode B host encoder worker connected ({})", wsRoute);
                 synchronized (frameLock) {
                     keyframeWanted = true;
                     frameLock.notifyAll();
@@ -127,6 +131,7 @@ final class HostStreamPublisher implements HostStreamHandle {
             @Override
             public void onClose() {
                 encoderSocket = null;
+                encoderReady = false;
             }
         });
 
@@ -139,13 +144,25 @@ final class HostStreamPublisher implements HostStreamHandle {
         this.relayClient = new StreamRelayClient(relayHost, relayPort, hello, new StreamRelayClient.Listener() {
             @Override
             public void onConnected() {
+                LOGGER.info("Mode B host connected to relay {}:{} (epoch {})", relayHost, relayPort, hostEpoch);
+                String cfg = lastDecoderConfig;
+                if (cfg != null) {
+                    relayClient.send(new DecoderConfig(cfg));
+                }
                 keyframeWanted = true;
+                synchronized (frameLock) {
+                    frameLock.notifyAll();
+                }
                 hostSurface.browser().requestRepaint();
             }
 
             @Override
             public void onFrame(Frame frame) {
                 if (frame instanceof NeedKeyframe) {
+                    String cfg = lastDecoderConfig;
+                    if (cfg != null) {
+                        relayClient.send(new DecoderConfig(cfg));
+                    }
                     keyframeWanted = true;
                     synchronized (frameLock) {
                         frameLock.notifyAll();
@@ -156,6 +173,8 @@ final class HostStreamPublisher implements HostStreamHandle {
 
             @Override
             public void onDisconnected(String reason, boolean connectFailed) {
+                LOGGER.info("Mode B host disconnected from relay {}:{} (connectFailed={}): {}",
+                        relayHost, relayPort, connectFailed, reason);
                 if (!closed && onDisconnected != null) {
                     onDisconnected.accept(reason);
                 }
@@ -216,7 +235,7 @@ final class HostStreamPublisher implements HostStreamHandle {
         while (!closed) {
             LocalStreamBridge.WsConnection ws = encoderSocket;
             synchronized (frameLock) {
-                while (!closed && (ws == null || !fresh || inFlight >= MAX_IN_FLIGHT)) {
+                while (!closed && (ws == null || !encoderReady || !fresh || inFlight >= MAX_IN_FLIGHT)) {
                     try {
                         frameLock.wait(250);
                     } catch (InterruptedException e) {
@@ -251,8 +270,19 @@ final class HostStreamPublisher implements HostStreamHandle {
     private void handleEncoderJson(String text) {
         try {
             JsonObject obj = JsonParser.parseString(text).getAsJsonObject();
-            if (obj.has("decoder")) {
-                relayClient.send(new DecoderConfig(obj.get("decoder").toString()));
+            if (obj.has("ready") && obj.get("ready").getAsBoolean()) {
+                encoderReady = true;
+                LOGGER.info("Mode B host VP8 encoder ready ({}x{} @ {} fps, {} kbps)",
+                        streamWidth, streamHeight, streamFps, streamBitrateKbps);
+                synchronized (frameLock) {
+                    keyframeWanted = true;
+                    frameLock.notifyAll();
+                }
+                hostSurface.browser().requestRepaint();
+            } else if (obj.has("decoder")) {
+                String cfg = obj.get("decoder").toString();
+                lastDecoderConfig = cfg;
+                relayClient.send(new DecoderConfig(cfg));
             } else if (obj.has("error")) {
                 LOGGER.warn("Mode B encoder error: {}", obj.get("error").getAsString());
             }
@@ -284,6 +314,10 @@ final class HostStreamPublisher implements HostStreamHandle {
         System.arraycopy(data, 16, vp8, 0, vp8.length);
         if (layer == 0) {
             baseIndex++;
+        }
+        if (keyframe && !loggedFirstKeyframe) {
+            loggedFirstKeyframe = true;
+            LOGGER.info("Mode B host published first VP8 keyframe ({} bytes, {}x{})", vp8.length, streamWidth, streamHeight);
         }
         encodedBytesWindow.addAndGet(vp8.length);
         relayClient.send(new VideoChunk(++videoSeq, baseIndex, ptsUs, keyframe, layer, streamWidth, streamHeight, vp8));

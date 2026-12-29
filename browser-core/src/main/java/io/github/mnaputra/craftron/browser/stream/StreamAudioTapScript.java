@@ -72,12 +72,14 @@ public final class StreamAudioTapScript {
                 return node;
               };
 
-              // Also tap direct WebAudio graphs (e.g. browser games) connecting straight to destination
+              // Also tap direct WebAudio graphs (e.g. browser games) connecting straight to destination,
+              // skipping SpatialAudioScript's own AudioContext (we tap its pre-spatial st.srcNode instead).
               const origConnect=AudioNode.prototype.connect;
               AudioNode.prototype.connect=function(dest){
                 const res=origConnect.apply(this,arguments);
                 try{
-                  if(dest&&this.context&&dest===this.context.destination&&!tap.tapped.has(this)){
+                  const sp=window.__craftronAudio;
+                  if(dest&&this.context&&dest===this.context.destination&&(!sp||this.context!==sp.ctx)&&!tap.tapped.has(this)){
                     tap.tapped.add(this);
                     origConnect.call(this,ensureOutput(this.context));
                   }
@@ -104,13 +106,15 @@ public final class StreamAudioTapScript {
 
               setInterval(()=>{
                 let blocked=false,captured=false;
+                const sp=window.__craftronAudio;
                 document.querySelectorAll('video,audio').forEach(el=>{
-                  const node=tap.nodes.get(el);
+                  const spState=sp&&sp.els?sp.els.get(el):null;
+                  const node=(spState&&spState.srcNode)||tap.nodes.get(el);
                   if(node){
                     captured=true;
                     if(!tap.tapped.has(el)){
                       tap.tapped.add(el);
-                      try{node.connect(ensureOutput(node.context));}catch(_){}
+                      try{origConnect.call(node,ensureOutput(node.context));}catch(_){}
                     }
                   }else if(!el.paused&&el.readyState>=2&&!el.srcObject&&isCorsBlocked(el)){
                     blocked=true;
