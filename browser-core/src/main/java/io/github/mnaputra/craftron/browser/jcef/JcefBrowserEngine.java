@@ -8,6 +8,7 @@ import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.ProfileDirectory;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
 import me.friwi.jcefmaven.CefAppBuilder;
+import me.friwi.jcefmaven.CefInitializationException;
 import me.friwi.jcefmaven.EnumProgress;
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
 import org.cef.CefApp;
@@ -144,6 +145,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
 
                 CefApp app = builder.build();
                 CefClient client = app.createClient();
+                requireInitialized(CefApp.getState(), profile.path());
                 client.addLifeSpanHandler(new LifeSpanHandler());
                 client.addDisplayHandler(new AddressHandler());
                 client.addRequestHandler(new NavigationHandler());
@@ -161,6 +163,20 @@ public final class JcefBrowserEngine implements BrowserEngine {
                 updateState(BrowserStatus.FAILED, 0.0f, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName(), listener);
             }
         });
+    }
+
+    /**
+     * {@link CefApp#createClient()} blocks until the native start has finished, but returns a client even if it
+     * failed. The only trace of the failure is the {@link CefApp} state.
+     */
+    static void requireInitialized(CefApp.CefAppState state, Path profilePath) throws CefInitializationException {
+        if (state == CefApp.CefAppState.INITIALIZED) {
+            return;
+        }
+        LOGGER.error("Chromium did not start (CEF state {}). This system may lack a display or libraries Chromium needs, "
+                + "or another process may be using the browser profile {}. Chromium writes the exact reason to the "
+                + "console or its own debug log.", state, profilePath);
+        throw new CefInitializationException("Chromium failed to start, see the game log");
     }
 
     private void updateState(BrowserStatus newStatus, float progress, String message, ProgressListener listener) {

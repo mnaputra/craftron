@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "P ",
+    "PP"
+  ],
+  "key": {
+    "P": "craftron:led_panel"
+  },
+  "result": {
+    "id": "craftron:curved_led_panel",
+    "count": 3
+  }
+}

@@ -36,6 +36,7 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | Feature | Details |
 | :--- | :--- |
 | **6-Way Multiblock Panels** | Place `craftron:led_panel` on walls (N/S/E/W), floors, or ceilings. Adjacent panels facing the same direction merge into one screen automatically. |
+| **Curved & Corner Screens** | `craftron:curved_led_panel` bends a screen around 90° corners, along curves, or all the way around a pillar. It shapes itself to fit the panels next to it, and the page runs on without a seam. Sneak while placing for a sharp corner. |
 | **Live Chromium Rendering** | Runs real web pages and videos via JCEF `152.0.6` (`640x360`, `1280x720`, `1920x1080`, `1024x1024`, `1680x720`) with unlit rendering, 4 brightness presets, and an optional SMD LED pixel grid. |
 | **Direct World Interaction** | Aim at the screen for a live cursor dot, right-click empty-handed to click links or video controls, and scroll pages directly in-world. |
 | **Videotron Remote & Typing** | Craft `craftron:videotron_remote` to configure screens from up to 24 blocks away (Back, Forward, Reload, Home, URL, Resolution, Brightness, LED Grid, Volume, Mute, Power) or open unblurred Keyboard Mode to type live. |
@@ -67,7 +68,7 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **M2: Interaction & Remote** | `0.2.1` | Done | Direct GPU upload with dirty rects, anti-cull bounds, brightness LUT, fine LED grid, raycast click/scroll, Keyboard Mode, Remote item |
 | **M3: Spatial Audio & Budget** | `0.3.1` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget, pause-menu suspend & double-buffered pixels |
 | **M4: Multiplayer & Redstone** | `0.4.2` | Released | 2-way URL/playback/scroll sync (Mode A), ad isolation, SSRF & domain rules, permissions, Redstone, 1–15 presets, multi-instance profile lock & unfocused FPS/resource diagnostics |
-| **M5: Curved & Corner Screens** | `0.5.0` | Planned | Concave/convex panels and 90° wrap-around corners with continuous UV mapping |
+| **M5: Curved & Corner Screens** | `0.5.0` | Released | Self-fitting curved panel for round/sharp outer corners, inner corners, curves & pillars with one continuous page, accurate hover/click/scroll |
 | **M6: Host Streaming (Mode B)** | `0.6.0` | Planned | Optional single-browser VP8/Opus host-relay streaming over a dedicated port (follows standalone spike) |
 
 ---

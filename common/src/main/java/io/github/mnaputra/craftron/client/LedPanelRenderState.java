@@ -1,8 +1,8 @@
 package io.github.mnaputra.craftron.client;
 
 import io.github.mnaputra.craftron.videotron.LedPixelStyle;
+import io.github.mnaputra.craftron.videotron.ScreenPlacement;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -10,9 +10,8 @@ import net.minecraft.resources.Identifier;
  */
 public class LedPanelRenderState extends BlockEntityRenderState {
     public boolean isController;
-    public Direction facing = Direction.NORTH;
-    public int screenWidth = 1;
-    public int screenHeight = 1;
+    /** Only set for controllers. */
+    public ScreenPlacement placement;
     public Identifier textureId;
     public LedPixelStyle pixelStyle = LedPixelStyle.SUBTLE;
     public boolean hasHoverCursor;

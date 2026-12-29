@@ -1,5 +1,6 @@
 package io.github.mnaputra.craftron.registry;
 
+import io.github.mnaputra.craftron.block.CurvedLedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
@@ -15,6 +16,8 @@ import java.util.function.Supplier;
 public final class CraftronRegistry {
     private static Supplier<LedPanelBlock> ledPanelBlock;
     private static Supplier<BlockItem> ledPanelItem;
+    private static Supplier<CurvedLedPanelBlock> curvedLedPanelBlock;
+    private static Supplier<BlockItem> curvedLedPanelItem;
     private static Supplier<VideotronRemoteItem> videotronRemoteItem;
     private static Supplier<BlockEntityType<LedPanelBlockEntity>> ledPanelBlockEntityType;
 
@@ -23,11 +26,15 @@ public final class CraftronRegistry {
     public static void bind(
             Supplier<LedPanelBlock> blockSupplier,
             Supplier<BlockItem> itemSupplier,
+            Supplier<CurvedLedPanelBlock> curvedBlockSupplier,
+            Supplier<BlockItem> curvedItemSupplier,
             Supplier<VideotronRemoteItem> remoteSupplier,
             Supplier<BlockEntityType<LedPanelBlockEntity>> beTypeSupplier
     ) {
         ledPanelBlock = Objects.requireNonNull(blockSupplier, "blockSupplier");
         ledPanelItem = Objects.requireNonNull(itemSupplier, "itemSupplier");
+        curvedLedPanelBlock = Objects.requireNonNull(curvedBlockSupplier, "curvedBlockSupplier");
+        curvedLedPanelItem = Objects.requireNonNull(curvedItemSupplier, "curvedItemSupplier");
         videotronRemoteItem = Objects.requireNonNull(remoteSupplier, "remoteSupplier");
         ledPanelBlockEntityType = Objects.requireNonNull(beTypeSupplier, "beTypeSupplier");
     }
@@ -38,6 +45,14 @@ public final class CraftronRegistry {
 
     public static BlockItem ledPanelItem() {
         return Objects.requireNonNull(ledPanelItem, "CraftronRegistry not initialized").get();
+    }
+
+    public static CurvedLedPanelBlock curvedLedPanelBlock() {
+        return Objects.requireNonNull(curvedLedPanelBlock, "CraftronRegistry not initialized").get();
+    }
+
+    public static BlockItem curvedLedPanelItem() {
+        return Objects.requireNonNull(curvedLedPanelItem, "CraftronRegistry not initialized").get();
     }
 
     public static VideotronRemoteItem videotronRemoteItem() {

@@ -10,8 +10,26 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
+
+---
+
+## [0.5.0] - 2026-12-29
+
+### Added (Milestone 5 — Curved & Corner Screens)
+- **Curved LED Videotron Panel** (`craftron:curved_led_panel`): joins walls of ordinary panels into one screen that goes around a corner or along a curve. The page, the LED grid, and the cursor run on without a seam. Craft it from three LED panels in an L shape.
+- The panel turns and shapes itself to fit its neighbors, like stairs do: round or sharp outer corners (sneak while placing for a sharp one), inner corners, hollow curves, and 45° pieces. Diagonal rows make wide curves, and a closed ring makes a round pillar.
+- Clicking, scrolling, redstone, presets, shared pages, `maxScreenWidth`/`maxScreenHeight`, and the reach check work on every part of a bent screen. Its width counts panels along the wall.
+
+### Changed
+- Stereo sound follows the whole surface of a screen instead of its middle, so a screen that surrounds the player does not lean to one side. Flat screens sound the same as before.
+
+Worlds from `0.4.x` open unchanged: two flat panels still only join in a straight line, and flat screens are saved exactly as before.
+
+### Fixed
+- **Chromium start failures are reported:** when Chromium cannot start, the engine now shows as failed with a message and logs likely causes. Before, it claimed to be ready while every screen stayed on the standby image, and quitting the game waited 5 seconds for it.
+- The mouse wheel scrolls pages in the right direction on Linux: up scrolls up, down scrolls down. macOS gets the same correction but is untested. Windows is unchanged.
+- NeoForge: the mod icon is declared with `iconFile` and `bannerFile` instead of the deprecated `logoFile`. This removes the loading warning screen in development clients. The icon now also appears next to Craftron in the mod list, not only in the info panel.
 
 ---
 
@@ -168,7 +186,8 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mnaputra/craftron/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mnaputra/craftron/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mnaputra/craftron/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mnaputra/craftron/compare/v0.3.1...v0.4.0

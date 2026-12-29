@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.4.2+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.5.0+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.4.2`)
+## 1. Current Project State (As of `v0.5.0`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -40,9 +40,13 @@
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
   - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
   - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
+- **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
+  - `craftron:curved_led_panel` block with stair-like self-fitting shapes (outer sharp/round corners, inner corners, hollow curves, 45° diagonals, closed pillars), continuous strip topology (`CurvedMultiblockSolver` / `ColumnPath` / `PanelSegment`), multi-facet rendering, surface-distributed spatial audio, and multi-segment 3D raycast (`§3.14`).
+  - Bundled fixes in `v0.5.0`: explicit JCEF native startup failure reporting & fast shutdown (PR #9), Linux/macOS scroll direction fix (`WheelRotation`, PR #10), and NeoForge `iconFile`/`bannerFile` metadata fix (PR #11).
+  - **QA:** Windows QA checklist ready at [`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md) (pending sign-off).
 
 ### Next Up
-- **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons** (`feat/m5-curved-corner`, branched from `develop`).
+- **Spike (No Release):** 720p whole-page WebCodecs VP8/Opus + WebAudio `captureStream` CPU/latency benchmark on Windows, then **Milestone 6 (`v0.6.0`) — Mode B Host-Streamed Single Browser**.
 
 ---
 
@@ -80,9 +84,12 @@ craftron/
 ├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
 │   └── src/main/java/io/github/mnaputra/craftron/
 │       ├── block/
-│       │   ├── LedPanelBlock.java              # 6-way block, useItemOn (Remote/BlockItem), useWithoutItem (click)
+│       │   ├── AbstractLedPanelBlock.java      # Shared by both panels: useItemOn (Remote/BlockItem), click, redstone, rebuilds
+│       │   ├── LedPanelBlock.java              # 6-way flat block
+│       │   ├── CurvedLedPanelBlock.java        # Wall block with facing + shape; outline, placement, rotate/mirror
+│       │   ├── CurvedPanelShape.java           # Block state values for PanelProfile.Shape
 │       │   ├── LedPanelBlockEntity.java        # ValueInput/Output persistence, computeWorldBounds(), sync
-│       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver bridge
+│       │   └── LedPanelMultiblockManager.java  # World BFS <-> MultiblockSolver / CurvedMultiblockSolver bridge
 │       ├── client/
 │       │   ├── CraftronClient.java             # Shared client init, tick, world unload, shutdown hooks
 │       │   ├── CraftronClientConfig.java       # config/craftron-client.json (audio radius, browser budget, FPS caps)
@@ -118,14 +125,17 @@ craftron/
 │       └── videotron/
 │           ├── AdaptiveFrameRate.java          # Distance -> 30/15/5/1 FPS tiers
 │           ├── BrowserBudget.java              # Picks which screens may own a live Chromium instance
+│           ├── CurvedMultiblockSolver.java     # Which panels continue each other; unrolls bent walls into strips
+│           ├── CurvedPanelFitter.java          # Turns and shapes a curved panel to fit its neighbors
 │           ├── DisplayActivity.java            # What a screen may do now: media, repainting, FPS, upload pacing
 │           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
 │           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
+│           ├── PanelProfile.java               # How a panel's surface runs through its block: shape + facing
 │           ├── RedstoneMode.java               # IGNORE / POWER_SWITCH / PRESET_SELECTOR
-│           ├── ScreenPlacement.java            # Pure-math screen rectangle: center, distance, behind-camera test
+│           ├── ScreenPlacement.java            # Pure-math surface as facets (quads): UVs, center, distance, behind-camera test
 │           ├── SpatialAudioCalculator.java     # Pure-math gain falloff & stereo pan
 │           ├── VideotronBrightness.java        # STANDARD / VIVID / HIGH / CINEMA
-│           ├── VideotronRaycast.java           # Pure-math 3D hit -> (u, v, px, py) projector
+│           ├── VideotronRaycast.java           # Pure-math 3D hit / line of sight -> (u, v, px, py)
 │           └── VideotronResolution.java        # 640x360 .. 1920x1080 viewport presets
 ├── fabric/                             # Thin Fabric 26.4.1 adapter (JiJ bundles browser-core)
 ├── neoforge/                           # Thin NeoForge 26.4.1 adapter (JarJar bundles browser-core + AABB override)
@@ -186,6 +196,18 @@ craftron/
    - Change a page only through `VideotronServer.showPage` or `SharedDisplayState.navigate`; block entity updates do not overwrite the playback of an unchanged revision.
    - Any payload change must raise `CraftronNetwork.PROTOCOL_VERSION`.
    - Plain `/setblock ... air` and `/fill` skip `preRemoveSideEffects`, so only breaking a controller panel (or `destroy`) hands its settings on.
+14. **Curved & Corner Screens (M5) Invariants:**
+   - Everything follows from `PanelProfile.path()`: the way a panel's surface runs through its block, from the viewer's left to the viewer's right. Two panels belong together when the right end of one is the left end of the other (`CurvedMultiblockSolver.joins`). Models, outlines, quads, UVs, and hits must all come from that path, or gaps and wrong clicks appear.
+   - `facing` and the direction to its right (`facing.getCounterClockWise()`) are the **two** sides a curved panel is seen from.
+   - Shapes: `OUTER_CURVE` and `OUTER_CORNER` (bulge towards the viewer), `SLANT` (45°, also for diagonal rows), `INNER_CURVE` (hollow; the walls stand diagonally behind it), `INNER_CORNER` (sits in the corner cell of a room between two walls that already touch, so it has zero width and shows nothing itself).
+   - Two **flat** panels join only in a straight line, even where their edges touch at a corner. Changing that would merge separate screens in existing worlds.
+   - Components without any curved panel take the old path (`rebuildFlat` + `MultiblockSolver`), including floors and ceilings. The controller saves `Strip` (one code per column: shape and facing) only for screens that are not flat, so flat screens are saved as in `v0.4.x`.
+   - Width limits count columns, not blocks of distance; `ScreenPlacement.length()` is the arc length used for `u`.
+   - `CurvedPanelFitter.refit` turns a panel only when that continues **more** neighbors than before; otherwise neighboring curved panels would keep turning each other. Refits use `Block.UPDATE_SKIP_ON_PLACE` to avoid rebuilding recursively.
+   - Neighboring facets share the exact same `double` corner values. Computing a corner twice leaves hairline gaps.
+   - Outlines are boxes that reach a little in front of a curved surface. Never project the outline hit onto the screen; use `LedPanelBlockEntity.lookedAt(eye, hit)`, which follows the line of sight to the surface.
+   - A closed ring (`ScreenPlacement.closed()`) starts at the old controller, so the page does not turn around the pillar when a panel is replaced.
+   - `assets/craftron/models/block/curved_led_panel_*.json` use rotated elements that match `CURVE_SEGMENTS = 8`. Changing the number of segments means regenerating them.
 
 ---
 
@@ -233,8 +255,8 @@ craftron/
 4. **Unit Tests Required:**
    - Pure-Java JUnit 5 tests for `SyncConflictResolver` (`stateRevision`, anti-echo, timestamp drift math, ad-isolation rules), `CraftronServerConfig` (domain matching + SSRF private-network blocking), and `RedstoneMode` `0..15` preset mapping.
 
-### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Next Up)
-**Target Branch:** `feat/m5-curved-corner` (branched from `develop`)
+### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Released — QA Pending)
+**Target Branch:** `feat/m5-curved-corner` (merged into `develop` via PR #8, tagged `v0.5.0`; how it was built: §3.14)
 
 1. **Curved & Corner LED Panels (`craftron:curved_led_panel` + `LedPanelBlock` Compatibility):**
    - Introduce `craftron:curved_led_panel` (or inner/outer 90° corner + multi-segment arc panels supporting horizontal walls N/S/E/W and seamlessly joining adjacent flat `LedPanelBlock` columns) with blockstate, item, block/item models, `en_us`/`id_id` translations, Creative tab entry, loot table, and crafting recipe JSON.
