@@ -1,6 +1,7 @@
 package org.cef.browser;
 
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
+import io.github.mnaputra.craftron.browser.WheelRotation;
 import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
 import org.cef.callback.CefDragData;
@@ -214,10 +215,7 @@ public final class CraftronOsrBrowser extends CefBrowser_N implements CefRenderH
         if (getNativeRef("CefBrowser") == 0L) {
             return;
         }
-        int wheelRotation = (int) Math.round(-deltaY * 3.0);
-        if (wheelRotation == 0) {
-            wheelRotation = deltaY > 0 ? -1 : 1;
-        }
+        int wheelRotation = WheelRotation.toAwtRotation(deltaY, System.getProperty("os.name", ""));
         MouseWheelEvent ev = new MouseWheelEvent(
                 DUMMY_EVENT_SOURCE, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(),
                 0, x, y, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, wheelRotation

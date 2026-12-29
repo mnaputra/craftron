@@ -24,6 +24,7 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
 
 ### Fixed
 - **Chromium start failures are reported:** when Chromium cannot start, the engine now shows as failed with a message and logs likely causes. Before, it claimed to be ready while every screen stayed on the standby image, and quitting the game waited 5 seconds for it.
+- The mouse wheel scrolls pages in the right direction on Linux: up scrolls up, down scrolls down. macOS gets the same correction but is untested. Windows is unchanged.
 
 ---
 
