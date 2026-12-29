@@ -4,6 +4,8 @@
   const tap = {nodes: new WeakMap(), tapped: new WeakSet(), outputs: new Map(), state: ''};
   Object.defineProperty(window, '__craftronTap', {value: tap});
   const send = object => window.craftronQuery({request: 'audio:' + JSON.stringify(object), onSuccess() {}, onFailure() {}});
+  // SpatialAudioScript replaces this later, and leaves elements alone whose sound the page itself takes with it
+  const captureStream = HTMLMediaElement.prototype.captureStream;
   const capture = AudioContext.prototype.createMediaElementSource;
   AudioContext.prototype.createMediaElementSource = function (element) {
     const node = capture.call(this, element);
@@ -53,7 +55,11 @@
     let known = refused.get(element);
     if (!known || known.source !== element.currentSrc) {
       known = {source: element.currentSrc, blocked: false};
-      try { element.captureStream().getTracks().forEach(track => track.stop()); }
+      try {
+        const stream = captureStream.call(element), stop = () => stream.getTracks().forEach(track => track.stop());
+        stream.onaddtrack = stop; // Comes with every new source of the element
+        stop();
+      }
       catch (e) { known.blocked = e.name === 'SecurityError'; }
       refused.set(element, known);
     }

@@ -1,10 +1,12 @@
 package io.github.mnaputra.craftron.bench;
 
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
+import io.github.mnaputra.craftron.browser.jcef.BenchAccess;
 import io.github.mnaputra.craftron.browser.ProfileDirectory;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.EnumProgress;
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
+import me.friwi.jcefmaven.impl.step.init.CefInitializer;
 import org.cef.CefApp;
 import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
@@ -22,6 +24,8 @@ import org.cef.handler.CefMessageRouterHandlerAdapter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -37,6 +41,7 @@ final class BenchChromium implements AutoCloseable {
     private final ProfileDirectory profile;
     private final CountDownLatch terminated = new CountDownLatch(1);
     private final Map<CefBrowser, Consumer<String>> pageMessages = new ConcurrentHashMap<>();
+    private final Set<CompletableFuture<Void>> openPages = ConcurrentHashMap.newKeySet();
 
     /**
      * @param bundle  holds Chromium itself; downloaded if it is empty
@@ -58,6 +63,7 @@ final class BenchChromium implements AutoCloseable {
         settings.cache_path = this.profile.path().resolve("profile").toAbsolutePath().toString();
         settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_ERROR;
         builder.addJcefArgs(
+                "--no-first-run",
                 "--autoplay-policy=no-user-gesture-required",
                 "--disable-gpu-shader-disk-cache",
                 "--disable-background-timer-throttling",
@@ -77,7 +83,9 @@ final class BenchChromium implements AutoCloseable {
                 }
             }
         });
-        app = builder.build();
+        // Not builder.build(), whose shutdown hook can deadlock, see JcefBrowserEngine
+        builder.install();
+        app = CefInitializer.initialize(bundle.toFile(), builder.getJcefArgs(), settings);
         client = app.createClient();
         if (CefApp.getState() != CefApp.CefAppState.INITIALIZED) {
             throw new IllegalStateException("Chromium did not start: " + CefApp.getState());
@@ -136,6 +144,9 @@ final class BenchChromium implements AutoCloseable {
         if (onMessage != null) {
             pageMessages.put(browser, onMessage);
         }
+        CompletableFuture<Void> closed = browser.nativeClosed();
+        openPages.add(closed);
+        closed.thenRun(() -> openPages.remove(closed));
         browser.createImmediately();
         return browser;
     }
@@ -152,10 +163,7 @@ final class BenchChromium implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
-        Thread.ofPlatform().daemon().start(() -> {
-            client.dispose();
-            app.dispose();
-        });
+        BenchAccess.disposeAfterPages(openPages, 3_000, app::dispose);
         terminated.await(5, TimeUnit.SECONDS);
         profile.close();
     }

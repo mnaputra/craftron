@@ -110,7 +110,7 @@ CPU in percent of one core, on top of the page itself. Where paths are close: me
 | Same origin | tapped | 339 | 0.75 |
 | Other origin with CORS | tapped | 339 | 0.75 |
 | Other origin without CORS | blocked | 0 | 0.00 |
-| Same origin that redirects to another | silenced | 339 | 0.00 |
+| Same origin that redirects to another | blocked | 0 | 0.00 |
 
 ### Dropping 20% of the frames on the way, 720p30 video
 
@@ -122,6 +122,7 @@ CPU in percent of one core, on top of the page itself. Where paths are close: me
 
 Reading the tables:
 
+- "Blocked" sound was recognized and left alone, so the host still hears it but viewers do not. The last line was measured again after `develop` had fixed `SpatialAudioScript` for redirects; before, such media went silent. Everything else was measured before that fix, which does not touch pictures.
 - The gate counts the setup that is used for the pages, with one layer: 61%. The highest value in the table is 64%, for two layers and for painting in the viewer. That is just below the target of 65%.
 - CPU use of the same setup differs by up to a tenth of a core between runs, so smaller differences mean nothing.
 - "Longest gap" of about 260 ms is the clip starting over, and about 1 s is the article's own pause between scrolling. Neither comes from streaming.
@@ -143,7 +144,7 @@ Reading the tables:
 4. **Encode VP8 with two temporal layers (`L1T2`)** and let the relay drop frames of the upper layer first. The spec's ring buffer that jumps to the next keyframe is still needed as a second step, but alone it turns 20% loss into a slideshow. `KeyframeGate` tells harmless from harmful gaps by a counter in each packet.
 5. **Let viewers ask for a keyframe** instead of waiting up to 2 s, limited to one request per 500 ms for all viewers of a screen together.
 6. **Sound leaves the page through `craftronQuery`**, not through a socket: a site's content security policy may forbid connections. Opus is small enough for that.
-7. **`captureStream()` finds media without CORS reliably.** It throws a `SecurityError` for exactly the media Web Audio would silence, also after redirects, and does not touch playback. Ask only once the media has loaded (`readyState >= 2`), because before that it refuses nothing. `SpatialAudioScript` compares addresses only and misses redirects, so such media is silent today, also without streaming. That is a separate bug.
+7. **`captureStream()` finds media without CORS reliably.** It throws a `SecurityError` for exactly the media Web Audio would silence, also after redirects, and does not touch playback. Ask only once the media has loaded (`readyState >= 2`), because before that it refuses nothing. `SpatialAudioScript` does the same since it was fixed for redirects. It also leaves an element alone once the page itself has called `captureStream()` on it, so scripts of ours must call the browser's original function, as `audio-tap.js` does.
 8. **Sound made by a page itself with Web Audio** (many browser games) is not in any `<video>` or `<audio>` element, so this tap does not hear it. Phase 6B should decide whether to tap `AudioContext.destination` too.
 9. **A page at rest still costs bandwidth** because of the keyframe every 2 s. With item 5, keyframes on request and a longer interval would do.
 
@@ -161,4 +162,4 @@ As one file for computers without the source code, `browser-core/build/stream-be
 ./gradlew :browser-core:streamBenchJar
 ```
 
-`--only=paths,pulls,streams,audio,drops,endurance` runs parts, `--seconds=<n>` sets the length of each measurement, `--endurance=<seconds>` that of the endurance run. Extra Chromium switches go into the environment variable `CRAFTRON_BENCH_CHROMIUM_SWITCHES`; as root on Linux, that is `--no-sandbox --no-first-run`. Results are written to `craftron-bench/report.md`.
+`--only=paths,pulls,streams,audio,drops,endurance` runs parts, `--seconds=<n>` sets the length of each measurement, `--endurance=<seconds>` that of the endurance run. Extra Chromium switches go into the environment variable `CRAFTRON_BENCH_CHROMIUM_SWITCHES`; as root on Linux, that is `--no-sandbox`. Results are written to `craftron-bench/report.md`.
