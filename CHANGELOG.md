@@ -14,7 +14,7 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
 ### Fixed
-- NeoForge: the mod icon is declared with `iconFile` instead of the deprecated `logoFile`. This removes the loading warning screen in development clients. The icon now appears next to Craftron in the mod list instead of as a large image in the info panel.
+- NeoForge: the mod icon is declared with `iconFile` and `bannerFile` instead of the deprecated `logoFile`. This removes the loading warning screen in development clients. The icon now also appears next to Craftron in the mod list, not only in the info panel.
 
 ---
 

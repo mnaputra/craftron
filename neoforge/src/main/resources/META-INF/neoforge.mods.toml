@@ -9,6 +9,7 @@ version = "${full_version}"
 displayName = "${mod_name}"
 displayURL = "${homepage_url}"
 iconFile = "assets/${mod_id}/icon.png"
+bannerFile = "assets/${mod_id}/icon.png"
 credits = "${credits}"
 authors = "${mod_author}"
 description = '''${description}'''
