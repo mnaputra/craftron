@@ -40,20 +40,36 @@ public record CraftronServerConfig(
             String streamPublicHost,
             int maxStreamBitrateKbps,
             int maxHostedScreens,
-            boolean allowModeBRemoteInput
+            boolean allowModeBRemoteInput,
+            String defaultStreamQuality
     ) {
         public static final int DEFAULT_RELAY_PORT = 25575;
         public static final int DEFAULT_MAX_BITRATE_KBPS = 1800;
         public static final int DEFAULT_MAX_HOSTED_SCREENS = 4;
+        public static final String DEFAULT_STREAM_QUALITY = "480p30";
 
         public static final StreamConfig DEFAULTS = new StreamConfig(
-                false, DEFAULT_RELAY_PORT, "", DEFAULT_MAX_BITRATE_KBPS, DEFAULT_MAX_HOSTED_SCREENS, true);
+                false, DEFAULT_RELAY_PORT, "", DEFAULT_MAX_BITRATE_KBPS, DEFAULT_MAX_HOSTED_SCREENS, true, DEFAULT_STREAM_QUALITY);
+
+        public StreamConfig(
+                boolean allowModeBStreaming,
+                int streamRelayPort,
+                String streamPublicHost,
+                int maxStreamBitrateKbps,
+                int maxHostedScreens,
+                boolean allowModeBRemoteInput
+        ) {
+            this(allowModeBStreaming, streamRelayPort, streamPublicHost, maxStreamBitrateKbps, maxHostedScreens,
+                    allowModeBRemoteInput, DEFAULT_STREAM_QUALITY);
+        }
 
         public StreamConfig {
             streamRelayPort = Math.clamp(streamRelayPort, 1024, 65535);
             streamPublicHost = streamPublicHost == null ? "" : streamPublicHost.trim();
             maxStreamBitrateKbps = Math.clamp(maxStreamBitrateKbps, 300, 6000);
             maxHostedScreens = Math.clamp(maxHostedScreens, 1, 32);
+            defaultStreamQuality = io.github.mnaputra.craftron.stream.StreamQuality
+                    .parse(defaultStreamQuality, io.github.mnaputra.craftron.stream.StreamQuality.SD_480P30).label();
         }
     }
 
@@ -74,6 +90,7 @@ public record CraftronServerConfig(
     private static final String KEY_MAX_STREAM_BITRATE_KBPS = "maxStreamBitrateKbps";
     private static final String KEY_MAX_HOSTED_SCREENS = "maxHostedScreens";
     private static final String KEY_ALLOW_MODE_B_REMOTE_INPUT = "allowModeBRemoteInput";
+    private static final String KEY_DEFAULT_STREAM_QUALITY = "defaultStreamQuality";
 
     private static volatile CraftronServerConfig instance;
 
@@ -132,7 +149,8 @@ public record CraftronServerConfig(
                     json.has(KEY_STREAM_PUBLIC_HOST) ? json.get(KEY_STREAM_PUBLIC_HOST).getAsString() : "",
                     json.has(KEY_MAX_STREAM_BITRATE_KBPS) ? json.get(KEY_MAX_STREAM_BITRATE_KBPS).getAsInt() : StreamConfig.DEFAULT_MAX_BITRATE_KBPS,
                     json.has(KEY_MAX_HOSTED_SCREENS) ? json.get(KEY_MAX_HOSTED_SCREENS).getAsInt() : StreamConfig.DEFAULT_MAX_HOSTED_SCREENS,
-                    booleanOr(json, KEY_ALLOW_MODE_B_REMOTE_INPUT, StreamConfig.DEFAULTS.allowModeBRemoteInput())
+                    booleanOr(json, KEY_ALLOW_MODE_B_REMOTE_INPUT, StreamConfig.DEFAULTS.allowModeBRemoteInput()),
+                    json.has(KEY_DEFAULT_STREAM_QUALITY) ? json.get(KEY_DEFAULT_STREAM_QUALITY).getAsString() : StreamConfig.DEFAULT_STREAM_QUALITY
             );
             return new CraftronServerConfig(
                     json.has(KEY_MAX_SCREEN_WIDTH) ? json.get(KEY_MAX_SCREEN_WIDTH).getAsInt() : DEFAULTS.maxScreenWidth,
@@ -191,6 +209,7 @@ public record CraftronServerConfig(
         json.addProperty(KEY_MAX_STREAM_BITRATE_KBPS, stream.maxStreamBitrateKbps());
         json.addProperty(KEY_MAX_HOSTED_SCREENS, stream.maxHostedScreens());
         json.addProperty(KEY_ALLOW_MODE_B_REMOTE_INPUT, stream.allowModeBRemoteInput());
+        json.addProperty(KEY_DEFAULT_STREAM_QUALITY, stream.defaultStreamQuality());
         return GSON.toJson(json);
     }
 

@@ -40,10 +40,14 @@ class HostElectionTest {
 
     @Test
     void stepsDownQualityBeforeFailoverAndFallsBackToModeAWhenEmpty() {
-        HostElection election = new HostElection();
+        HostElection defaultElection = new HostElection();
         Candidate alice = new Candidate(ALICE, "Alice", 30, false);
         Candidate bob = new Candidate(BOB, "Bob", 50, false);
 
+        assertTrue(defaultElection.enableModeB(List.of(alice, bob), ALICE, 1_000L));
+        assertEquals(StreamQuality.SD_480P30, defaultElection.snapshot().quality());
+
+        HostElection election = new HostElection(StreamQuality.HD_720P30);
         assertTrue(election.enableModeB(List.of(alice, bob), ALICE, 1_000L));
         int epoch1 = election.hostEpoch();
         assertEquals(StreamQuality.HD_720P30, election.snapshot().quality());
@@ -74,6 +78,7 @@ class HostElectionTest {
         assertEquals(1800, created.stream().maxStreamBitrateKbps());
         assertEquals(4, created.stream().maxHostedScreens());
         assertTrue(created.stream().allowModeBRemoteInput());
+        assertEquals("480p30", created.stream().defaultStreamQuality());
 
         Files.writeString(cfgFile, """
                 {
@@ -82,7 +87,8 @@ class HostElectionTest {
                   "streamPublicHost": "play.example.com",
                   "maxStreamBitrateKbps": 99999,
                   "maxHostedScreens": 100,
-                  "allowModeBRemoteInput": false
+                  "allowModeBRemoteInput": false,
+                  "defaultStreamQuality": "720p30"
                 }
                 """);
         CraftronServerConfig clamped = CraftronServerConfig.load(cfgFile);
@@ -92,5 +98,9 @@ class HostElectionTest {
         assertEquals(6000, clamped.stream().maxStreamBitrateKbps());
         assertEquals(32, clamped.stream().maxHostedScreens());
         assertFalse(clamped.stream().allowModeBRemoteInput());
+        assertEquals("720p30", clamped.stream().defaultStreamQuality());
+
+        assertEquals(StreamQuality.SD_480P30, StreamQuality.parse("unknown", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.SD_480P15, StreamQuality.parse("480P15", StreamQuality.HD_720P30));
     }
 }

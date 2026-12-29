@@ -4,7 +4,7 @@
 // Pulls decoded I420 back over WebSocket (reusing ArrayBuffers) with zero onPaint overhead, and plays spatialized WebAudio.
 const q = new URLSearchParams(location.search);
 const wsUrl = location.href.split('/viewer')[0].replace('http', 'ws') + '/' + q.get('socket');
-const delayMs = Number(q.get('delay')) || 90;
+const delayMs = Number(q.get('delay')) || 180;
 const socket = new WebSocket(wsUrl);
 socket.binaryType = 'arraybuffer';
 
@@ -59,7 +59,7 @@ function flushVideo() {
 }
 
 async function sendI420(frame, seq) {
-  if (posting > 2 || socket.readyState !== 1) { frame.close(); return; }
+  if (posting > 1 || socket.readyState !== 1) { frame.close(); return; }
   posting++;
   const w = frame.displayWidth || frame.codedWidth;
   const h = frame.displayHeight || frame.codedHeight;
@@ -90,11 +90,11 @@ async function sendI420(frame, seq) {
   } finally {
     frame.close();
     posting--;
-    if (pool.length < 4) pool.push(msg);
+    if (pool.length < 3) pool.push(msg);
   }
 }
 
-const audio = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
+const audio = new AudioContext({sampleRate: 48000, latencyHint: 'playback'});
 const gainNode = audio.createGain();
 const panNode = audio.createStereoPanner();
 gainNode.gain.value = 1.0;
@@ -105,18 +105,22 @@ let nextAudioStart = 0;
 const sound = new AudioDecoder({
   output(data) {
     if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const target = audio.currentTime + (due(data.timestamp) - performance.now()) / 1000;
+    if (target < audio.currentTime - 0.8) {
+      data.close();
+      return;
+    }
     const buf = audio.createBuffer(data.numberOfChannels, data.numberOfFrames, data.sampleRate);
     for (let c = 0; c < data.numberOfChannels; c++) {
       data.copyTo(buf.getChannelData(c), {planeIndex: c, format: 'f32-planar'});
     }
-    const target = audio.currentTime + (due(data.timestamp) - performance.now()) / 1000;
     data.close();
-    // Smooth jitter: snap if drifted > 250ms, otherwise chain seamlessly to avoid clicks and late drops
+    // Smooth jitter under CPU load: chain seamlessly within 600ms window and keep a 60ms underrun cushion
     let start = target;
-    if (Math.abs(nextAudioStart - target) < 0.25 && nextAudioStart >= audio.currentTime) {
-      start = nextAudioStart;
-    } else if (start < audio.currentTime + 0.01) {
-      start = audio.currentTime + 0.01;
+    if (Math.abs(nextAudioStart - target) < 0.60 && nextAudioStart >= audio.currentTime - 0.02) {
+      start = Math.max(nextAudioStart, audio.currentTime + 0.01);
+    } else if (start < audio.currentTime + 0.06) {
+      start = audio.currentTime + 0.06;
     }
     nextAudioStart = start + buf.duration;
     const src = audio.createBufferSource();
@@ -166,6 +170,11 @@ socket.onmessage = event => {
       configureVideo(lastVideoConfig);
     }
     if (video.state !== 'configured') return;
+    if (video.decodeQueueSize > 20 && !key) {
+      needKey = true;
+      report({needKey: true});
+      return;
+    }
     if (needKey) {
       if (!key) return;
       needKey = false;

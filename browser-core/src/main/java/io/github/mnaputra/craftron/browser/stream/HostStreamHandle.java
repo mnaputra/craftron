@@ -12,6 +12,8 @@ public interface HostStreamHandle extends AutoCloseable {
 
     void reconfigure(int width, int height, int fps, int bitrateKbps);
 
+    default void setPressureListener(Runnable listener) {}
+
     @Override
     void close();
 }

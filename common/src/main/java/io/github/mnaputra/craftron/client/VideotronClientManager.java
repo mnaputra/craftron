@@ -502,7 +502,7 @@ public final class VideotronClientManager {
         private int loopbackRetryEpoch = -1;
         private boolean streamStateRequested = false;
         private long lastHeartbeatSentMs = 0L;
-        private StreamQuality appliedHostQuality = StreamQuality.HD_720P30;
+        private StreamQuality appliedHostQuality = StreamQuality.SD_480P30;
 
         private TextureResources textureResources;
         private int texWidth = 0;
@@ -638,7 +638,7 @@ public final class VideotronClientManager {
                 if (sync != null) {
                     sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
                 }
-                StreamQuality q = stream != null ? stream.quality() : StreamQuality.HD_720P30;
+                StreamQuality q = stream != null ? stream.quality() : StreamQuality.SD_480P30;
                 surface.resize(q.width(), q.height());
                 surface.setFrameRate(q.fps());
                 surface.setPaused(false);
@@ -781,8 +781,15 @@ public final class VideotronClientManager {
                             reason -> CraftronConstants.LOGGER.warn("Mode B host relay disconnected at {}: {}",
                                     pos.toShortString(), reason)
                     );
+                    int epoch = stream.hostEpoch();
+                    hostStream.setPressureListener(() -> {
+                        if (appliedHostQuality.stepDown() != null) {
+                            mc.execute(() -> CraftronServices.PLATFORM.sendToServer(
+                                    new StreamActionPayload(pos, StreamActionPayload.Action.HOST_STEP_DOWN, epoch)));
+                        }
+                    });
                     activeRole = SurfaceRole.MODE_B_HOST;
-                    activeEpoch = stream.hostEpoch();
+                    activeEpoch = epoch;
                 } else if (role == SurfaceRole.MODE_B_VIEWER && stream != null) {
                     StreamQuality q = stream.quality();
                     int epoch = stream.hostEpoch();

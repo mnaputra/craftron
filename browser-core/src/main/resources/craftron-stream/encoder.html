@@ -4,14 +4,15 @@
 const q = new URLSearchParams(location.search);
 const num = (k, def) => { const v = Number(q.get(k)); return Number.isFinite(v) && v > 0 ? v : def; };
 let width = num('w', 1280), height = num('h', 720), fps = num('fps', 30), bitrate = num('bitrate', 1500000);
-const HEADER = 32, KEYFRAME_US = 2_000_000;
+const HEADER = 32, KEYFRAME_US = 3_000_000, MIN_KEYFRAME_US = 1_000_000;
 const wsUrl = location.href.split('/encoder')[0].replace('http', 'ws') + '/' + q.get('socket');
 const socket = new WebSocket(wsUrl);
 socket.binaryType = 'arraybuffer';
 
-let encoder = null, lastKey = -Infinity, activeCfg = null;
+let encoder = null, lastKey = -Infinity, activeCfg = null, lastDecoderKey = '';
 let fallbackLevel = 0; // 0: L1T2 auto/hw, 1: L1T2 prefer-software + transfer, 2: 1-layer prefer-software no-transfer
 let recv = 0, acked = 0, encoded = 0, keys = 0, dropped = 0, lastTs = -1, lastErr = '', firstRecvAt = 0, step = 'init';
+let prevRecv = 0, prevEncoded = 0, prevDropped = 0;
 const report = obj => { try { if (socket.readyState === 1) socket.send(JSON.stringify(obj)); } catch (_) {} };
 onerror = (msg, src, line) => { lastErr = String(msg) + ' @' + line; report({error: lastErr}); };
 onunhandledrejection = ev => { lastErr = 'rejection: ' + String(ev.reason); report({error: lastErr}); };
@@ -51,8 +52,12 @@ async function configureEncoder(level) {
         if (chunk.type === 'key') keys++;
         if (metadata?.decoderConfig) {
           const c = metadata.decoderConfig;
-          const cs = c.colorSpace?.toJSON ? c.colorSpace.toJSON() : c.colorSpace;
-          report({decoder: {codec: c.codec, codedWidth: c.codedWidth, codedHeight: c.codedHeight, colorSpace: cs}});
+          const dKey = `${c.codec}:${c.codedWidth}x${c.codedHeight}`;
+          if (dKey !== lastDecoderKey) {
+            lastDecoderKey = dKey;
+            const cs = c.colorSpace?.toJSON ? c.colorSpace.toJSON() : c.colorSpace;
+            report({decoder: {codec: c.codec, codedWidth: c.codedWidth, codedHeight: c.codedHeight, colorSpace: cs}});
+          }
         }
         const buf = new ArrayBuffer(16 + chunk.byteLength);
         const head = new DataView(buf);
@@ -74,6 +79,7 @@ async function configureEncoder(level) {
   });
   encoder.configure(cfg);
   lastKey = -Infinity;
+  lastDecoderKey = '';
   step = 'configured-L' + level;
   report({config: activeCfg, level});
 }
@@ -87,8 +93,10 @@ function ack(seq) {
 }
 
 let diagCount = 0;
+let tickCount = 0;
 setInterval(() => {
   if (socket.readyState !== 1) return;
+  tickCount++;
   if (keys === 0 || diagCount < 3) {
     diagCount++;
     report({
@@ -105,6 +113,21 @@ setInterval(() => {
       lastTs: Math.round(lastTs),
       wsBuffered: socket.bufferedAmount,
       lastErr
+    });
+  } else if (tickCount % 2 === 0 && encoded > 0) {
+    const recvDelta = recv - prevRecv;
+    const encodedDelta = encoded - prevEncoded;
+    const droppedDelta = dropped - prevDropped;
+    prevRecv = recv;
+    prevEncoded = encoded;
+    prevDropped = dropped;
+    report({
+      perf: true,
+      recvDelta,
+      encodedDelta,
+      droppedDelta,
+      queue: encoder ? encoder.encodeQueueSize : -1,
+      level: fallbackLevel
     });
   }
   // Auto-fallback: if frames were accepted and acked for 2.5s with ZERO encoded chunks, step down encoder config.
@@ -135,7 +158,9 @@ socket.onmessage = async event => {
       const cmd = JSON.parse(event.data);
       if (cmd.reconfigure) {
         width = cmd.w; height = cmd.h; fps = cmd.fps; bitrate = cmd.bitrate;
-        encoded = 0; keys = 0; firstRecvAt = 0;
+        encoded = 0; keys = 0; recv = 0; acked = 0; dropped = 0;
+        prevRecv = 0; prevEncoded = 0; prevDropped = 0;
+        firstRecvAt = 0;
         await configureEncoder(fallbackLevel);
       }
     } catch (e) {
@@ -168,7 +193,8 @@ socket.onmessage = async event => {
       }
       const frame = new VideoFrame(new Uint8Array(buf, HEADER, expected - HEADER), opts);
       step = 'encode';
-      const keyFrame = wantedKey || (encoded === 0) || (timestamp - lastKey >= KEYFRAME_US);
+      const keyFrame = (encoded === 0) || (timestamp - lastKey >= KEYFRAME_US)
+        || (wantedKey && timestamp - lastKey >= MIN_KEYFRAME_US);
       if (keyFrame) lastKey = timestamp;
       encoder.encode(frame, {keyFrame});
       frame.close();

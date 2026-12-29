@@ -57,4 +57,17 @@ public enum StreamQuality {
         StreamQuality[] values = values();
         return ordinal >= 0 && ordinal < values.length ? values[ordinal] : HD_720P30;
     }
+
+    public static StreamQuality parse(String value, StreamQuality fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        String trimmed = value.trim();
+        for (StreamQuality q : values()) {
+            if (q.label.equalsIgnoreCase(trimmed) || q.name().equalsIgnoreCase(trimmed)) {
+                return q;
+            }
+        }
+        return fallback;
+    }
 }

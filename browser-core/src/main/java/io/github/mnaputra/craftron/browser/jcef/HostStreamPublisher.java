@@ -43,6 +43,8 @@ final class HostStreamPublisher implements HostStreamHandle {
     private static final AtomicInteger NEXT_ID = new AtomicInteger();
     private static final int WS_HEADER = 32;
     private static final int MAX_IN_FLIGHT = 2;
+    private static final long KEYFRAME_MIN_INTERVAL_NANOS = 1_500_000_000L;
+    private static final long PRESSURE_COOLDOWN_NANOS = 6_000_000_000L;
 
     private final JcefBrowserSurface hostSurface;
     private final LocalStreamBridge bridge;
@@ -63,6 +65,8 @@ final class HostStreamPublisher implements HostStreamHandle {
     private StreamI420 i420;
     private ByteBuffer sendBuf;
     private long latestPtsUs;
+    private long lastPaintConvertNanos;
+    private long lastKeyframeEmitNanos;
     private boolean fresh;
     private int inFlight;
     private boolean firstFrame = true;
@@ -76,6 +80,9 @@ final class HostStreamPublisher implements HostStreamHandle {
     private volatile int measuredBitrateKbps;
     private final AtomicLong encodedBytesWindow = new AtomicLong();
     private volatile long lastStatsNanos = System.nanoTime();
+    private volatile Runnable pressureListener;
+    private int pressureStreak;
+    private long lastPressureNotifyNanos;
 
     private int videoSeq;
     private int baseIndex;
@@ -121,10 +128,15 @@ final class HostStreamPublisher implements HostStreamHandle {
 
             @Override
             public void onMessage(int opcode, byte[] data) {
+                onMessage(opcode, data, data.length);
+            }
+
+            @Override
+            public void onMessage(int opcode, byte[] data, int length) {
                 if (opcode == LocalStreamBridge.OPCODE_TEXT) {
-                    handleEncoderJson(new String(data, StandardCharsets.UTF_8));
+                    handleEncoderJson(new String(data, 0, length, StandardCharsets.UTF_8));
                 } else if (opcode == LocalStreamBridge.OPCODE_BINARY) {
-                    handleEncoderBinary(data);
+                    handleEncoderBinary(data, length);
                 }
             }
 
@@ -149,11 +161,7 @@ final class HostStreamPublisher implements HostStreamHandle {
                 if (cfg != null) {
                     relayClient.send(new DecoderConfig(cfg));
                 }
-                keyframeWanted = true;
-                synchronized (frameLock) {
-                    frameLock.notifyAll();
-                }
-                hostSurface.browser().requestRepaint();
+                requestKeyframe(false);
             }
 
             @Override
@@ -163,11 +171,7 @@ final class HostStreamPublisher implements HostStreamHandle {
                     if (cfg != null) {
                         relayClient.send(new DecoderConfig(cfg));
                     }
-                    keyframeWanted = true;
-                    synchronized (frameLock) {
-                        frameLock.notifyAll();
-                    }
-                    hostSurface.browser().requestRepaint();
+                    requestKeyframe(true);
                 }
             }
 
@@ -189,6 +193,16 @@ final class HostStreamPublisher implements HostStreamHandle {
         Thread.ofPlatform().daemon().name("Craftron-HostPush-" + wsRoute).start(this::pushLoop);
         this.audioInjector = Thread.ofPlatform().daemon().name("Craftron-HostAudioTap-" + wsRoute).start(this::audioInjectLoop);
         hostSurface.browser().requestRepaint();
+    }
+
+    private void requestKeyframe(boolean pokePaint) {
+        synchronized (frameLock) {
+            keyframeWanted = true;
+            frameLock.notifyAll();
+        }
+        if (pokePaint && !loggedFirstKeyframe) {
+            hostSurface.browser().requestRepaint();
+        }
     }
 
     private void audioInjectLoop() {
@@ -221,13 +235,20 @@ final class HostStreamPublisher implements HostStreamHandle {
             }
             int targetW = streamWidth;
             int targetH = streamHeight;
+            int targetFps = Math.max(1, streamFps);
             if (!loggedFirstPaint) {
                 loggedFirstPaint = true;
                 LOGGER.info("Mode B host received first paint ({}x{}, target {}x{})", w, h, targetW, targetH);
             }
-            long ptsUs = (System.nanoTime() - epochNanos) / 1000L;
+            long nowNanos = System.nanoTime();
+            long minIntervalNanos = 850_000_000L / targetFps;
+            long ptsUs = (nowNanos - epochNanos) / 1000L;
             Rectangle[] dirty = event.getDirtyRects();
             synchronized (frameLock) {
+                // Avoid burning CPU converting extra paints faster than the stream FPS when a fresh frame is already queued
+                if (!firstFrame && fresh && (nowNanos - lastPaintConvertNanos < minIntervalNanos)) {
+                    return;
+                }
                 if (i420.width() != targetW || i420.height() != targetH) {
                     i420 = new StreamI420(targetW, targetH);
                     sendBuf = ByteBuffer.allocateDirect(WS_HEADER + StreamI420.byteCount(targetW, targetH))
@@ -239,6 +260,7 @@ final class HostStreamPublisher implements HostStreamHandle {
                 } else {
                     i420.updateFromBgraScaled(bgra, w, h);
                 }
+                lastPaintConvertNanos = nowNanos;
                 firstFrame = false;
                 latestPtsUs = ptsUs;
                 fresh = true;
@@ -273,16 +295,23 @@ final class HostStreamPublisher implements HostStreamHandle {
                     if (closed) {
                         return;
                     }
+                    long nowNanos = System.nanoTime();
+                    boolean emitKeyframe = keyframeWanted
+                            && (!loggedFirstKeyframe || lastKeyframeEmitNanos == 0L
+                                || nowNanos - lastKeyframeEmitNanos >= KEYFRAME_MIN_INTERVAL_NANOS);
                     fresh = false;
                     inFlight++;
                     sendBuf.clear();
                     sendBuf.putInt(0, inFlight);
-                    sendBuf.putInt(4, keyframeWanted ? 1 : 0);
+                    sendBuf.putInt(4, emitKeyframe ? 1 : 0);
                     sendBuf.putDouble(8, latestPtsUs);
                     sendBuf.position(WS_HEADER);
                     i420.writeTo(sendBuf);
                     sendBuf.flip();
-                    keyframeWanted = false;
+                    if (emitKeyframe) {
+                        keyframeWanted = false;
+                        lastKeyframeEmitNanos = nowNanos;
+                    }
                 }
                 try {
                     int bytes = sendBuf.remaining();
@@ -313,6 +342,7 @@ final class HostStreamPublisher implements HostStreamHandle {
                         obj.has("config") ? obj.get("config") : "default");
                 synchronized (frameLock) {
                     keyframeWanted = true;
+                    lastKeyframeEmitNanos = 0L;
                     frameLock.notifyAll();
                 }
                 hostSurface.browser().requestRepaint();
@@ -321,10 +351,13 @@ final class HostStreamPublisher implements HostStreamHandle {
                         obj.get("fallback").getAsInt(), obj.has("reason") ? obj.get("reason").getAsString() : text);
                 synchronized (frameLock) {
                     keyframeWanted = true;
+                    lastKeyframeEmitNanos = 0L;
                     firstFrame = true;
                     frameLock.notifyAll();
                 }
                 hostSurface.browser().requestRepaint();
+            } else if (obj.has("perf")) {
+                handleEncoderPerf(obj);
             } else if (obj.has("config")) {
                 LOGGER.info("Mode B host encoder configured: {}", obj);
             } else if (obj.has("diag")) {
@@ -342,11 +375,39 @@ final class HostStreamPublisher implements HostStreamHandle {
         }
     }
 
-    private void handleEncoderBinary(byte[] data) {
-        if (data.length < 8) {
+    private void handleEncoderPerf(JsonObject obj) {
+        int recvDelta = obj.has("recvDelta") ? obj.get("recvDelta").getAsInt() : 0;
+        int encodedDelta = obj.has("encodedDelta") ? obj.get("encodedDelta").getAsInt() : 0;
+        int droppedDelta = obj.has("droppedDelta") ? obj.get("droppedDelta").getAsInt() : 0;
+        int queue = obj.has("queue") ? obj.get("queue").getAsInt() : 0;
+        // 2-second window; detect sustained encoder backlog or severe frame drop
+        int targetWindowFrames = Math.max(1, streamFps * 2);
+        boolean pressured = droppedDelta > 0
+                || queue >= 2
+                || (recvDelta >= targetWindowFrames * 0.65 && encodedDelta < targetWindowFrames * 0.55);
+        if (!pressured) {
+            pressureStreak = 0;
             return;
         }
-        ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        pressureStreak++;
+        long now = System.nanoTime();
+        if (pressureStreak >= 2 && now - lastPressureNotifyNanos >= PRESSURE_COOLDOWN_NANOS) {
+            pressureStreak = 0;
+            lastPressureNotifyNanos = now;
+            Runnable listener = this.pressureListener;
+            if (listener != null) {
+                LOGGER.info("Mode B host encoder under load (recv={}, encoded={}, dropped={}, q={}); requesting step-down",
+                        recvDelta, encodedDelta, droppedDelta, queue);
+                listener.run();
+            }
+        }
+    }
+
+    private void handleEncoderBinary(byte[] data, int length) {
+        if (length < 8) {
+            return;
+        }
+        ByteBuffer buf = ByteBuffer.wrap(data, 0, length).order(ByteOrder.LITTLE_ENDIAN);
         byte kind = buf.get(0);
         if (kind == 2) {
             if (!loggedFirstAck) {
@@ -359,13 +420,13 @@ final class HostStreamPublisher implements HostStreamHandle {
             }
             return;
         }
-        if (kind != 1 || data.length <= 16) {
+        if (kind != 1 || length <= 16) {
             return;
         }
         boolean keyframe = buf.get(1) == 1;
         int layer = buf.get(2) & 0xFF;
         long ptsUs = (long) buf.getDouble(8);
-        byte[] vp8 = new byte[data.length - 16];
+        byte[] vp8 = new byte[length - 16];
         System.arraycopy(data, 16, vp8, 0, vp8.length);
         if (layer == 0) {
             baseIndex++;
@@ -393,6 +454,8 @@ final class HostStreamPublisher implements HostStreamHandle {
                 if ("failed".equals(state)) {
                     LOGGER.warn("Mode B host audio tap failed: {}",
                             msg.has("error") ? msg.get("error").getAsString() : jsonText);
+                } else if ("none".equals(state)) {
+                    LOGGER.debug("Mode B host audio tap state -> none");
                 } else {
                     LOGGER.info("Mode B host audio tap state -> {}", state);
                 }
@@ -457,6 +520,11 @@ final class HostStreamPublisher implements HostStreamHandle {
     }
 
     @Override
+    public void setPressureListener(Runnable listener) {
+        this.pressureListener = listener;
+    }
+
+    @Override
     public void reconfigure(int width, int height, int fps, int bitrateKbps) {
         if (closed) {
             return;
@@ -465,7 +533,14 @@ final class HostStreamPublisher implements HostStreamHandle {
         this.streamHeight = height;
         this.streamFps = fps;
         this.streamBitrateKbps = bitrateKbps;
-        this.keyframeWanted = true;
+        synchronized (frameLock) {
+            this.keyframeWanted = true;
+            this.lastKeyframeEmitNanos = 0L;
+            this.firstFrame = true;
+            this.pressureStreak = 0;
+            this.lastPressureNotifyNanos = System.nanoTime();
+            frameLock.notifyAll();
+        }
         LocalStreamBridge.WsConnection ws = encoderSocket;
         if (ws != null) {
             try {

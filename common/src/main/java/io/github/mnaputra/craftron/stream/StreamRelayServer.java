@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class StreamRelayServer implements AutoCloseable {
     private static final int HANDSHAKE_TIMEOUT_MS = 5_000;
-    private static final long KEYFRAME_REQ_COOLDOWN_NANOS = 500_000_000L;
+    private static final long KEYFRAME_REQ_COOLDOWN_NANOS = 1_500_000_000L;
 
     private final int configuredPort;
     private final int maxHostedScreens;

@@ -40,7 +40,7 @@ import java.util.function.BiConsumer;
 final class ViewerStreamSurface implements BrowserSurface {
     private static final Logger LOGGER = LoggerFactory.getLogger("Craftron-ViewerStream");
     private static final AtomicInteger NEXT_ID = new AtomicInteger();
-    private static final long KEYFRAME_REQUEST_INTERVAL_NANOS = 500_000_000L;
+    private static final long KEYFRAME_REQUEST_INTERVAL_NANOS = 1_500_000_000L;
     private static final float AUDIO_EPSILON = 0.005f;
 
     private final BrowserFrameBuffer frameBuffer;
@@ -61,10 +61,11 @@ final class ViewerStreamSurface implements BrowserSurface {
     private volatile int streamBitrateKbps;
     private volatile int streamFps;
     private volatile long lastKeyframeReqNanos = System.nanoTime() - KEYFRAME_REQUEST_INTERVAL_NANOS;
+    private volatile long lastKeyframeRxNanos;
     private volatile boolean loggedFirstFrame;
     private volatile boolean loggedFirstAudio;
 
-    private ByteBuffer bgraScratch;
+    private int[] bgraIntScratch;
     private float sentGain = -1f;
     private float sentPan = 0f;
 
@@ -85,7 +86,7 @@ final class ViewerStreamSurface implements BrowserSurface {
         this.hostEpoch = hostEpoch;
         this.inputSink = inputSink;
         this.frameBuffer = new BrowserFrameBuffer(initialWidth, initialHeight);
-        this.bgraScratch = ByteBuffer.allocateDirect(initialWidth * initialHeight * 4);
+        this.bgraIntScratch = new int[initialWidth * initialHeight];
         this.wsRoute = "dec-" + NEXT_ID.incrementAndGet();
 
         bridge.registerWs(wsRoute, new LocalStreamBridge.WsHandler() {
@@ -101,16 +102,25 @@ final class ViewerStreamSurface implements BrowserSurface {
                     sendSpatialJson(connection, sentGain, sentPan);
                 }
                 decoderSocket = connection;
-                forceKeyframeNow();
+                if (relayClient != null && relayClient.isConnected()) {
+                    requestKeyframeNow();
+                }
             }
 
             @Override
             public void onMessage(int opcode, byte[] data) {
+                onMessage(opcode, data, data.length);
+            }
+
+            @Override
+            public void onMessage(int opcode, byte[] data, int length) {
                 if (opcode == LocalStreamBridge.OPCODE_BINARY) {
-                    onDecodedI420(data);
+                    onDecodedI420(data, length);
                 } else if (opcode == LocalStreamBridge.OPCODE_TEXT) {
-                    String text = new String(data, StandardCharsets.UTF_8);
-                    if (text.contains("\"error\"")) {
+                    String text = new String(data, 0, length, StandardCharsets.UTF_8);
+                    if (text.contains("\"needKey\"")) {
+                        requestKeyframeNow();
+                    } else if (text.contains("\"error\"")) {
                         LOGGER.warn("Mode B viewer decoder error: {}", text);
                     } else if (text.contains("\"diag\"") || text.contains("\"ready\"")) {
                         LOGGER.info("Mode B viewer decoder diag: {}", text);
@@ -124,7 +134,7 @@ final class ViewerStreamSurface implements BrowserSurface {
             }
         });
 
-        String viewerUrl = bridge.url("viewer") + "?socket=" + wsRoute + "&delay=90";
+        String viewerUrl = bridge.url("viewer") + "?socket=" + wsRoute + "&delay=180";
         this.decoderBrowser = engine.openInternalWorker(viewerUrl);
         this.closeDecoderBrowser = () -> engine.closeInternalWorker(decoderBrowser);
 
@@ -134,7 +144,9 @@ final class ViewerStreamSurface implements BrowserSurface {
             public void onConnected() {
                 LOGGER.info("Mode B viewer connected to relay {}:{} (epoch {})", relayHost, relayPort, hostEpoch);
                 keyframeGate.reset();
-                forceKeyframeNow();
+                if (decoderSocket != null) {
+                    requestKeyframeNow();
+                }
             }
 
             @Override
@@ -162,10 +174,8 @@ final class ViewerStreamSurface implements BrowserSurface {
                 boolean changed = !cfg.configJson().equals(pendingDecoderConfig);
                 pendingDecoderConfig = cfg.configJson();
                 LocalStreamBridge.WsConnection ws = decoderSocket;
-                if (ws != null) {
-                    if (changed) {
-                        keyframeGate.reset();
-                    }
+                if (ws != null && changed) {
+                    keyframeGate.reset();
                     sendDecoderText(ws, "{\"decoder\":" + cfg.configJson() + "}");
                 }
             }
@@ -177,6 +187,9 @@ final class ViewerStreamSurface implements BrowserSurface {
                     return;
                 }
                 if (keyframeGate.accept(v.keyframe(), v.temporalLayer(), v.baseIndex())) {
+                    if (v.keyframe()) {
+                        lastKeyframeRxNanos = System.nanoTime();
+                    }
                     ByteBuffer payload = ByteBuffer.allocate(16 + v.data().length).order(ByteOrder.LITTLE_ENDIAN)
                             .put((byte) 1)
                             .put((byte) (v.keyframe() ? 1 : 0))
@@ -226,35 +239,33 @@ final class ViewerStreamSurface implements BrowserSurface {
         }
     }
 
-    private void forceKeyframeNow() {
-        lastKeyframeReqNanos = System.nanoTime();
-        relayClient.send(new NeedKeyframe(hostEpoch));
-    }
-
     private void requestKeyframeNow() {
         long now = System.nanoTime();
+        if (lastKeyframeRxNanos > 0 && now - lastKeyframeRxNanos < KEYFRAME_REQUEST_INTERVAL_NANOS) {
+            return;
+        }
         if (now - lastKeyframeReqNanos >= KEYFRAME_REQUEST_INTERVAL_NANOS) {
             lastKeyframeReqNanos = now;
             relayClient.send(new NeedKeyframe(hostEpoch));
         }
     }
 
-    private synchronized void onDecodedI420(byte[] data) {
-        if (closed.get() || data.length < 12) {
+    private synchronized void onDecodedI420(byte[] data, int length) {
+        if (closed.get() || length < 12) {
             return;
         }
         ByteBuffer header = ByteBuffer.wrap(data, 0, 12).order(ByteOrder.LITTLE_ENDIAN);
         int width = header.getInt(4);
         int height = header.getInt(8);
-        if (width <= 0 || height <= 0 || data.length < 12 + StreamI420.byteCount(width, height)) {
+        if (width <= 0 || height <= 0 || length < 12 + StreamI420.byteCount(width, height)) {
             return;
         }
-        int neededBgra = width * height * 4;
-        if (bgraScratch == null || bgraScratch.capacity() < neededBgra) {
-            bgraScratch = ByteBuffer.allocateDirect(neededBgra);
+        int neededPixels = width * height;
+        if (bgraIntScratch == null || bgraIntScratch.length < neededPixels) {
+            bgraIntScratch = new int[neededPixels];
         }
-        StreamI420.toBgra(data, 12, width, height, bgraScratch);
-        frameBuffer.updateFromBgra(bgraScratch, width, height, null);
+        StreamI420.toBgraInts(data, 12, width, height, bgraIntScratch);
+        frameBuffer.updateFromBgraInts(bgraIntScratch, width, height);
         if (!loggedFirstFrame) {
             loggedFirstFrame = true;
             LOGGER.info("Mode B viewer displayed first decoded frame ({}x{}, epoch {})", width, height, hostEpoch);
