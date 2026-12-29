@@ -16,6 +16,7 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 - Videos and sounds whose address redirects to another website (typically a CDN) no longer go silent for good. They now fade with distance like other media from foreign websites. The same goes for media in sandboxed iframes, and for media that gets its `crossorigin` attribute only after loading.
 - The back of a bent screen is one closed wall. Panels in a diagonal row and beside a hollow curve used to look like separate pillars with narrow gaps to look through.
 - Quitting the game while a web page is open no longer hangs now and then. Two threads could wait for each other forever while Chromium shut down, so the game process never ended. Quitting while a page is still opening could crash instead, which is fixed as well.
+- Linux: Chromium starts in a new game directory. Before, every screen stayed on the standby image and the log said `ContentMainRun failed with exit code 28`, because Chromium asks to accept its terms on the first start of a browser profile and closed that window before anyone could answer. Existing browser profiles keep their logins.
 
 ---
 
