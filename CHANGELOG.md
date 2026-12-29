@@ -12,6 +12,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ### Fixed
 - Changing the resolution of a screen no longer leaves black bars around a page that does not move, which was most noticeable in a game window without focus. Chromium sometimes painted the new layout into a last frame of the old size; a proper frame is now requested.
 
+### Added
+- Stream benchmark for Milestone 6 (`./gradlew :browser-core:streamBench`). It is a separate program for developers and not part of the mod.
+
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 

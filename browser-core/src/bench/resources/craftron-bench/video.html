@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><title>video page</title>
+<style>html,body{margin:0;background:#101418;color:#ddd;font:16px sans-serif;overflow:hidden}video,canvas{display:block;width:100vw;height:100vh;object-fit:fill}</style>
+<body><script>
+// Plays a clip with sound. The first time it draws and records the clip itself, so that no video file is needed:
+// drifting textures and moving shapes, a new scene every 4 s, and a white square with a beep every 2 s.
+const SECONDS = 12, tell = text => window.craftronQuery({request: 'page:' + text, onSuccess() {}, onFailure() {}});
+
+async function record() {
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  canvas.width = 1280; canvas.height = 720;
+  const g = canvas.getContext('2d', {alpha: false});
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const scenes = [0, 1, 2].map(() => {
+    const texture = document.createElement('canvas');
+    texture.width = 1600; texture.height = 900;
+    const t = texture.getContext('2d');
+    for (let size = 400; size > 6; size /= 1.7) for (let i = 0; i < 9e5 / size / size; i++) {
+      t.fillStyle = `hsla(${random() * 360},${30 + random() * 50}%,${15 + random() * 60}%,.35)`;
+      t.beginPath(); t.ellipse(random() * 1600, random() * 900, size * random(), size * random(), random() * 6, 0, 7); t.fill();
+    }
+    return texture;
+  });
+  const audio = new AudioContext(), out = audio.createMediaStreamDestination(), start = audio.currentTime + 0.3;
+  const tone = (frequency, level) => {
+    const o = audio.createOscillator(), a = audio.createGain();
+    o.frequency.value = frequency; a.gain.value = level; o.connect(a).connect(out); o.start();
+    return a.gain;
+  };
+  tone(110, 0.03); tone(165, 0.02);
+  const beep = tone(1000, 0);
+  for (let t = 1; t < SECONDS; t += 2) { beep.setValueAtTime(0.7, start + t); beep.setValueAtTime(0, start + t + 0.1); }
+  const stream = new MediaStream([...canvas.captureStream(30).getTracks(), ...out.stream.getTracks()]);
+  const recorder = new MediaRecorder(stream, {mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 5e6});
+  const parts = [];
+  recorder.ondataavailable = event => parts.push(event.data);
+  let drawing = true;
+  (function draw() {
+    const t = audio.currentTime - start;
+    g.save();
+    g.translate(640, 360); g.rotate(Math.sin(t / 3) * 0.05); g.scale(1.05 + Math.sin(t / 2) * 0.04, 1.05 + Math.sin(t / 2) * 0.04);
+    g.drawImage(scenes[Math.max(0, Math.floor(t / 4)) % 3], -800 + Math.sin(t / 2) * 90, -450 + Math.cos(t / 3) * 50);
+    g.restore();
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = `hsl(${i * 30},80%,55%)`;
+      g.beginPath(); g.arc(640 + Math.cos(t * (0.4 + i / 15) + i) * (200 + i * 30), 360 + Math.sin(t * (0.5 + i / 20) + i * 2) * 250, 14 + i * 3, 0, 7); g.fill();
+    }
+    g.fillStyle = '#000'; g.fillRect(1100, 540, 180, 180);
+    const phase = (t + 1) % 2;
+    if (t > 0 && phase < 0.1) { g.fillStyle = '#fff'; g.fillRect(1100, 540, 180, 180); }
+    if (drawing) requestAnimationFrame(draw);
+  })();
+  recorder.start();
+  await new Promise(done => setTimeout(done, (SECONDS + 0.3) * 1000));
+  await new Promise(done => { recorder.onstop = done; recorder.stop(); });
+  drawing = false; canvas.remove(); audio.close();
+  await fetch('clip', {method: 'POST', body: new Blob(parts)});
+}
+
+// Recording shifts sound against pictures a little. Measured here once, so that it does not count as a fault of streaming.
+async function shiftInClip(video) {
+  const audio = new AudioContext();
+  const samples = (await audio.decodeAudioData(await (await fetch('clip')).arrayBuffer())).getChannelData(0);
+  const beep = samples.findIndex(sample => Math.abs(sample) > 0.2) / audio.sampleRate;
+  audio.close();
+  const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  return new Promise(done => video.requestVideoFrameCallback(function check(now, frame) {
+    probe.drawImage(video, 1150 * video.videoWidth / 1280, 600 * video.videoHeight / 720, 8, 8, 0, 0, 8, 8);
+    if (probe.getImageData(4, 4, 1, 1).data[0] > 160) done(Math.round((beep - frame.mediaTime) * 1000));
+    else video.requestVideoFrameCallback(check);
+  }));
+}
+
+(async () => {
+  try {
+    if (!(await fetch('clip', {method: 'HEAD'})).ok) await record();
+    const video = document.createElement('video'), source = new URLSearchParams(location.search);
+    if (source.has('cors')) video.crossOrigin = 'anonymous';
+    video.src = source.get('src') || 'clip';
+    video.loop = true;
+    document.body.append(video);
+    await video.play();
+    if (source.has('src')) { tell('ready'); return; }
+    tell('shift ' + await shiftInClip(video));
+    tell('ready');
+  } catch (e) { tell('error ' + e); }
+})();
+</script>

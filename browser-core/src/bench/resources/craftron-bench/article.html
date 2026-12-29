@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>article page</title>
+<style>body{margin:0 auto;max-width:900px;padding:20px;font:17px/1.55 Georgia,serif;color:#202122;background:#fff}h2{font-family:sans-serif;border-bottom:1px solid #aaa}canvas{float:right;margin:8px}</style>
+<script>
+// Long text with pictures that scrolls for 4 s, rests for 1 s, and so on. With ?idle someone types a sentence instead.
+const words = 'a the display browser stream frame light panel column of in with under many small large picture sound moves between every player screen while wall corner carries'.split(' ');
+let seed = 11;
+const random = n => (seed = seed * 16807 % 2147483647) % n;
+const sentence = () => { const s = Array.from({length: 8 + random(14)}, () => words[random(words.length)]).join(' '); return s[0].toUpperCase() + s.slice(1) + '. '; };
+addEventListener('load', () => {
+  const idle = location.search.includes('idle');
+  for (let i = 0; i < 60; i++) {
+    const title = document.createElement('h2'); title.textContent = sentence().slice(0, 40);
+    const picture = document.createElement('canvas'); picture.width = 260; picture.height = 170;
+    const g = picture.getContext('2d');
+    for (let j = 0; j < 60; j++) { g.fillStyle = `hsl(${random(360)},60%,60%)`; g.fillRect(random(260), random(170), random(80), random(60)); }
+    document.body.append(title, picture);
+    for (let j = 0; j < 4; j++) { const p = document.createElement('p'); for (let k = 0; k < 6; k++) p.textContent += sentence(); document.body.append(p); }
+  }
+  if (idle) {
+    const line = document.querySelector('p');
+    setInterval(() => { line.textContent = line.textContent.length > 700 ? '' : line.textContent + words[random(words.length)][0]; }, 150);
+  } else {
+    (function scroll(now) {
+      if (now % 5000 < 4000) scrollBy(0, 4);
+      if (scrollY + innerHeight >= document.body.scrollHeight - 5) scrollTo(0, 0);
+      requestAnimationFrame(scroll);
+    })(0);
+  }
+  window.craftronQuery({request: 'page:ready', onSuccess() {}, onFailure() {}});
+});
+</script>

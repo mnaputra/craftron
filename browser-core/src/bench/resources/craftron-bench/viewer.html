@@ -1,0 +1,110 @@
+<!doctype html><meta charset="utf-8"><title>viewer</title>
+<style>html,body{margin:0;overflow:hidden;background:#000}canvas{display:block}</style><canvas id="screen"></canvas>
+<script>
+// Decodes a stream for ViewerMain. Pictures and sound are both due a fixed time after the fastest packet could arrive.
+const q = new URLSearchParams(location.search), width = Number(q.get('w')), height = Number(q.get('h'));
+const delay = Number(q.get('delay')), pull = q.get('pull'), paints = pull === 'paint', i420 = pull.endsWith('i420'), base = location.href.split('/viewer')[0];
+const socket = new WebSocket(base.replace('http', 'ws') + '/viewer-socket');
+socket.binaryType = 'arraybuffer';
+const canvas = document.getElementById('screen');
+canvas.width = width; canvas.height = height;
+const screen2d = canvas.getContext('2d', {alpha: false});
+const stats = {decoded: 0, skipped: 0, audio: 0, audioLate: 0, maxDecodeQueue: 0, maxWaiting: 0, errors: 0, beeps: []};
+let offset = Infinity, waiting = [], posting = 0;
+const numbers = new Map(); // Frame number by timestamp
+const due = timestamp => timestamp / 1000 + offset + delay;
+
+const video = new VideoDecoder({output: onPicture, error: onError});
+function onError(e) { stats.errors++; stats.lastError = String(e); }
+function onPicture(frame) {
+  stats.decoded++;
+  waiting.push(frame);
+  stats.maxWaiting = Math.max(stats.maxWaiting, waiting.length);
+  if (!paints) setTimeout(show, Math.max(0, due(frame.timestamp) - performance.now()));
+}
+function show() {
+  let newest = null;
+  while (waiting.length && due(waiting[0].timestamp) <= performance.now() + 2) {
+    if (newest) { newest.close(); stats.skipped++; }
+    newest = waiting.shift();
+  }
+  if (!newest) return;
+  const number = numbers.get(newest.timestamp);
+  for (const timestamp of numbers.keys()) { if (timestamp > newest.timestamp) break; numbers.delete(timestamp); }
+  if (!paints) send(newest, number); else { draw(newest, number); newest.close(); }
+}
+function draw(frame, number) {
+  screen2d.drawImage(frame, 0, 0, width, height);
+  for (let bit = 0; bit < 32; bit++) {
+    screen2d.fillStyle = number >>> (31 - bit) & 1 ? '#fff' : '#000';
+    screen2d.fillRect(bit * 8, 0, 8, 8);
+  }
+}
+// Hands the pixels to Java without painting them: a frame number, then I420 as decoded or BGRA
+const chromaWidth = width + 1 >> 1, chromaBytes = chromaWidth * (height + 1 >> 1), HEADER = 4;
+const planes = i420
+  ? [{offset: HEADER, stride: width}, {offset: HEADER + width * height, stride: chromaWidth}, {offset: HEADER + width * height + chromaBytes, stride: chromaWidth}]
+  : [{offset: HEADER, stride: width * 4}];
+const messageBytes = HEADER + (i420 ? width * height + 2 * chromaBytes : width * height * 4);
+// A WebSocket copies what it sends, so its buffers are used again. Requests keep a copy until the garbage collector runs,
+// which only happens in time if new buffers keep it busy: with reused ones, the page grew beyond 1.5 GB
+const spare = [], viaSocket = pull.startsWith('socket');
+async function send(frame, number) {
+  if (posting > 2) { frame.close(); stats.skipped++; return; }
+  posting++;
+  const message = spare.pop() ?? new ArrayBuffer(messageBytes);
+  try {
+    new DataView(message).setUint32(0, number, true);
+    await frame.copyTo(new Uint8Array(message), i420 ? {layout: planes} : {format: 'BGRX', layout: planes});
+    if (viaSocket) socket.send(message);
+    else await fetch(base + '/frame', {method: 'POST', body: message});
+  } catch (e) { onError(e); } finally { frame.close(); posting--; if (viaSocket) spare.push(message); }
+}
+if (paints) (function tick() { show(); requestAnimationFrame(tick); })();
+
+const audio = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
+const gain = audio.createGain(), pan = audio.createStereoPanner();
+gain.connect(pan).connect(audio.destination);
+window.spatial = (g, p) => { gain.gain.setTargetAtTime(g, audio.currentTime, 0.08); pan.pan.setTargetAtTime(p, audio.currentTime, 0.08); };
+let quietSince = -Infinity, loud = false;
+const sound = new AudioDecoder({error: onError, output(data) {
+  stats.audio++;
+  const buffer = audio.createBuffer(data.numberOfChannels, data.numberOfFrames, data.sampleRate);
+  for (let c = 0; c < data.numberOfChannels; c++) data.copyTo(buffer.getChannelData(c), {planeIndex: c, format: 'f32-planar'});
+  findBeep(buffer.getChannelData(0), data.timestamp, data.sampleRate);
+  const start = audio.currentTime + (due(data.timestamp) - performance.now()) / 1000;
+  data.close();
+  if (start < audio.currentTime) { stats.audioLate++; return; }
+  const node = audio.createBufferSource();
+  node.buffer = buffer; node.connect(gain); node.start(start);
+}});
+sound.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 2});
+function findBeep(samples, timestamp, rate) {
+  for (let i = 0; i < samples.length; i++) {
+    const at = timestamp + i * 1e6 / rate;
+    if (Math.abs(samples[i]) > 0.2) {
+      if (at - quietSince > 3e5) stats.beeps.push(Math.round(at));
+      quietSince = at;
+    }
+  }
+}
+
+socket.onmessage = event => {
+  if (typeof event.data === 'string') { video.configure({...JSON.parse(event.data), optimizeForLatency: true}); return; }
+  const head = new DataView(event.data), timestamp = head.getFloat64(8, true), key = head.getUint8(1) === 1;
+  offset = Math.min(offset, performance.now() - timestamp / 1000);
+  const chunk = {type: key ? 'key' : 'delta', timestamp, data: new Uint8Array(event.data, 16)};
+  if (head.getUint8(0) === 1) {
+    if (video.state !== 'configured') return;
+    numbers.set(timestamp, head.getUint32(4, true));
+    video.decode(new EncodedVideoChunk(chunk));
+    stats.maxDecodeQueue = Math.max(stats.maxDecodeQueue, video.decodeQueueSize);
+  } else {
+    sound.decode(new EncodedAudioChunk({...chunk, type: 'key'}));
+  }
+};
+socket.onopen = () => {
+  socket.send('{"ready":true}');
+  setInterval(() => { socket.send(JSON.stringify({...stats, audioState: audio.state})); stats.beeps = []; }, 1000);
+};
+</script>

@@ -47,7 +47,7 @@
   - **QA:** Full M5 checklist (Sections 1–9) signed off by Naufal ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)).
 
 ### Next Up
-- **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`).
+- **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`). The Linux gate passed; the Windows run is pending ([`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md), [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)). Read §4 of the report before starting Phase 6B.
 - **Phase 6B (`v0.6.0`):** **Milestone 6 — Mode B: True Single-Browser Host-Streamed Video & Audio**, finalized in [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md).
 
 ---
@@ -143,6 +143,7 @@ craftron/
 ├── neoforge/                           # Thin NeoForge 26.4.1 adapter (JarJar bundles browser-core + AABB override)
 └── docs/
     ├── AGENT_HANDOVER.md               # This document
+    ├── M6_PHASE_6A_REPORT.md           # Results of the Phase 6A stream benchmark (browser-core/src/bench)
     ├── M6_MODE_B_SPEC.md               # Finalized Phase 6A spike & Mode B streaming architecture spec
     ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
     ├── QA_CHECKLIST_M2.md              # Completed M2 + v0.2.1 Windows QA checklist
