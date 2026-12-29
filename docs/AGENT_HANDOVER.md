@@ -191,6 +191,7 @@ craftron/
    - Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
    - `UrlSanitizer` only normalizes and permits private addresses. Always run `NavigationRules.check` before showing a URL that a player or a stored preset supplies.
    - Chromium allows one process per `root_cache_path`. A second process reports `READY` but never opens a page, so always take the path from `ProfileDirectory.claim`.
+   - Keep the switch `--no-first-run` in `JcefBrowserEngine`. Since Chromium 151, a profile without the file `First Run` opens a terms of service dialog on Linux. Inside CEF it closes by itself, and Chromium quits with exit code 28 (`CHROME_RESULT_CODE_EULA_REFUSED`) on every start. With the switch that file is never created, so a new profile depends on the switch for good.
    - After `wasResized`, the last frame of a page that does not move can keep the old size, with the new layout letterboxed into it. `VideotronClientManager` therefore repeats `BrowserSurface.resize` periodically, which asks for a repaint until the frame has the right size.
 13. **Shared Screens (Mode A) Invariants:**
    - Every client reports only outcomes that follow an input of its own player (`DisplaySync.onPlayerAction/onPlayerWheel`), or its own playback while it is the leader. Reporting anything else makes clients answer each other's redirects, autoplay, and ads forever.

@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- Chromium starts on Linux when the browser profile is new, such as on the first launch. Before, it stopped with `ContentMainRun failed with exit code 28` on every start, and no screen could show a page. Existing profiles and their logins are unchanged.
+
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 

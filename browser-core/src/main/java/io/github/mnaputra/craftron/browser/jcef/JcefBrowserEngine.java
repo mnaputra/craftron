@@ -125,6 +125,9 @@ public final class JcefBrowserEngine implements BrowserEngine {
 
                 // Stable OSR switches across Windows 10/11, Linux, and macOS
                 builder.addJcefArgs(
+                        // Since Chromium 151, a new profile on Linux opens a terms of service dialog first. Inside CEF
+                        // it closes by itself, and Chromium quits with exit code 28 (EULA_REFUSED).
+                        "--no-first-run",
                         "--autoplay-policy=no-user-gesture-required",
                         "--disable-gpu-shader-disk-cache",
                         "--disable-background-timer-throttling",
