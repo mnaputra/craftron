@@ -86,6 +86,16 @@ public final class MultiblockSolver {
      * The canonical controller is always the bottom-left corner {@code (minU, minV)} in local screen space.
      */
     public static SolvedScreen solveRectangleContaining(IntPos seed, FaceBasis basis, Set<IntPos> allSameFacePanels) {
+        return solveRectangleContaining(seed, basis, allSameFacePanels, MAX_WIDTH, MAX_HEIGHT);
+    }
+
+    /**
+     * @param maxWidth  screen width limit, at most {@link #MAX_WIDTH}
+     * @param maxHeight screen height limit, at most {@link #MAX_HEIGHT}
+     */
+    public static SolvedScreen solveRectangleContaining(
+            IntPos seed, FaceBasis basis, Set<IntPos> allSameFacePanels, int maxWidth, int maxHeight
+    ) {
         if (!allSameFacePanels.contains(seed)) {
             return new SolvedScreen(seed, basis, 1, 1, List.of(seed));
         }
@@ -137,26 +147,26 @@ public final class MultiblockSolver {
         // Fast path: if entire component is already a filled rectangle within size bounds
         int compW = maxU - minU + 1;
         int compH = maxV - minV + 1;
-        if (compW <= MAX_WIDTH && compH <= MAX_HEIGHT && component.size() == compW * compH) {
+        if (compW <= maxWidth && compH <= maxHeight && component.size() == compW * compH) {
             return buildResult(uvMap, basis, minU, minV, compW, compH);
         }
 
-        // General path: find largest filled rectangle covering (seedU, seedV) within MAX_WIDTH x MAX_HEIGHT
+        // General path: find largest filled rectangle covering (seedU, seedV) within maxWidth x maxHeight
         int bestArea = 1;
         int bestU0 = seedU, bestV0 = seedV, bestW = 1, bestH = 1;
 
-        int loU = Math.max(minU, seedU - MAX_WIDTH + 1);
-        int hiU = Math.min(maxU, seedU + MAX_WIDTH - 1);
-        int loV = Math.max(minV, seedV - MAX_HEIGHT + 1);
-        int hiV = Math.min(maxV, seedV + MAX_HEIGHT - 1);
+        int loU = Math.max(minU, seedU - maxWidth + 1);
+        int hiU = Math.min(maxU, seedU + maxWidth - 1);
+        int loV = Math.max(minV, seedV - maxHeight + 1);
+        int hiV = Math.min(maxV, seedV + maxHeight - 1);
 
         for (int u0 = loU; u0 <= seedU; u0++) {
             for (int v0 = loV; v0 <= seedV; v0++) {
                 if (!uvMap.containsKey(packUV(u0, v0))) {
                     continue;
                 }
-                int maxW = Math.min(MAX_WIDTH, hiU - u0 + 1);
-                for (int h = 1; h <= Math.min(MAX_HEIGHT, hiV - v0 + 1); h++) {
+                int maxW = Math.min(maxWidth, hiU - u0 + 1);
+                for (int h = 1; h <= Math.min(maxHeight, hiV - v0 + 1); h++) {
                     int rowV = v0 + h - 1;
                     int rowW = 0;
                     while (rowW < maxW && uvMap.containsKey(packUV(u0 + rowW, rowV))) {
@@ -189,6 +199,10 @@ public final class MultiblockSolver {
      * (useful when breaking a panel splits a Videotron into multiple pieces).
      */
     public static List<SolvedScreen> partitionScreens(FaceBasis basis, Set<IntPos> panels) {
+        return partitionScreens(basis, panels, MAX_WIDTH, MAX_HEIGHT);
+    }
+
+    public static List<SolvedScreen> partitionScreens(FaceBasis basis, Set<IntPos> panels, int maxWidth, int maxHeight) {
         Set<IntPos> remaining = new HashSet<>(panels);
         List<SolvedScreen> results = new ArrayList<>();
 
@@ -196,7 +210,7 @@ public final class MultiblockSolver {
             IntPos nextSeed = remaining.stream()
                     .min(Comparator.comparingInt(basis::uCoord).thenComparingInt(basis::vCoord))
                     .orElseThrow();
-            SolvedScreen solved = solveRectangleContaining(nextSeed, basis, remaining);
+            SolvedScreen solved = solveRectangleContaining(nextSeed, basis, remaining, maxWidth, maxHeight);
             results.add(solved);
             solved.members().forEach(remaining::remove);
         }

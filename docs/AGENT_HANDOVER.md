@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.3.1+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.4.2+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.3.1`)
+## 1. Current Project State (As of `v0.4.2`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -32,9 +32,17 @@
   - Pause-menu suspension (`DisplayActivity`, `MediaPauseScript`, `isPaused() || gui.isPausing()`) stopping media playback, audio polling, and GPU uploads behind `ESC`/pause screens, plus double-buffered `BrowserFrameBuffer`, vectorizable 32-bit `ColorAdjustment`, multi-rect `DirtyRegion`, and `maxRenderFps`/`maxRenderFpsHighRes` client config caps.
   - Custom `512x512` `CT` mod icon (`assets/craftron/icon.png`) and bilingual `README.md` / `README.id.md`.
   - **QA:** Full M3 checklist (Sections 1–7) signed off by Naufal on `v0.3.1` ([`QA_CHECKLIST_M3.md`](QA_CHECKLIST_M3.md)).
+- **Milestone 4 (`v0.4.0`) & Patches (`v0.4.1`, `v0.4.2`) — Mode A Multiplayer Sync, Server Rules, Redstone, Profile Lock & Resource Control:**
+  - Pure-Java outcome-based 2-way session sync (`DisplaySync`, `SharedDisplayState`, `SyncConflictResolver`, `PageAddresses`) + `PageSyncScript` (`CefMessageRouter` / `CefDisplayHandler.onAddressChange`) sharing URL, play/pause, timestamp, playback rate, and scroll across players with ad-desync isolation, private login-page keeping, late-joiner catch-up, and controller-break settings handover.
+  - Centralized C2S & S2C payload registration (`CraftronNetwork`, `PROTOCOL_VERSION = "4"`), `VideotronServer`, `ActionThrottle`, and `IPlatformHelper.sendToTracking`/`sendToPlayer`.
+  - Server rules & SSRF guard (`CraftronServerConfig`, `NavigationRules`, `PrivateNetworks`, JCEF `NavigationHandler`) enforcing max size, permissions, domain allow/block lists, and `blockPrivateNetworks` (`config/craftron-server.json`).
+  - Redstone `IGNORE` / `POWER_SWITCH` / `PRESET_SELECTOR` (1–15) with `VideotronPresetScreen` editor.
+  - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
+  - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
+  - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
 
 ### Next Up
-- **Milestone 4 (`v0.4.0`) — Multiplayer Sync, Permissions & Redstone Control** (`feat/m4-multiplayer-redstone`, branched from `develop`).
+- **Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons** (`feat/m5-curved-corner`, branched from `develop`).
 
 ---
 
@@ -54,14 +62,20 @@ craftron/
 │       ├── BrowserFrameBuffer.java     # Double-buffered RGBA frames; the render thread never waits
 │       ├── BrowserStatus.java          # UNINITIALIZED/DOWNLOADING/INITIALIZING/READY/FAILED/SHUTDOWN
 │       ├── BrowserSurface.java         # Per-Videotron Chromium tab interface (incl. frame rate & spatial audio)
+│       ├── PageState.java              # What a page shows now: address, main media, scroll position
+│       ├── PrivateNetworks.java        # Recognizes private addresses in every spelling browsers accept (no DNS)
 │       ├── ColorAdjustment.java        # BGRA -> RGBA with brightness/contrast (vectorizable int math)
 │       ├── DirtyRegion.java            # Up to 8 separate changed rectangles, full frame above 55%
 │       ├── TestPatternRenderer.java    # Procedural standby/download progress frame renderer
+│       ├── ProfileDirectory.java       # Claims a Chromium profile directory for this game process
+│       ├── ResourceMonitor.java        # Memory/CPU of the game, Chromium and the computer; never on the render thread
 │       ├── UrlSanitizer.java           # Scheme allowlist (http/https/about:blank)
 │       └── jcef/
 │           ├── JcefBrowserEngine.java  # CefAppBuilder async installer + bounded daemon shutdown
 │           ├── JcefBrowserSurface.java # BrowserSurface implementation
 │           ├── MediaPauseScript.java   # Pauses/resumes page media together with the game
+│           ├── PageReport.java         # Parses one (untrusted) message of PageSyncScript
+│           ├── PageSyncScript.java     # Reports media, ads & scroll through window.craftronQuery; applies shared state
 │           └── SpatialAudioScript.java # Idempotent WebAudio gain/pan script injected into every frame
 ├── common/                             # LOADER-AGNOSTIC Minecraft 26.4.1 core
 │   └── src/main/java/io/github/mnaputra/craftron/
@@ -76,21 +90,38 @@ craftron/
 │       │   ├── LedPanelBlockEntityRenderer.java# Unlit emissive screen + translucent LED grid + cursor dot
 │       │   ├── LedPanelRenderState.java        # MC 26.4 BlockEntityRenderState snapshot
 │       │   ├── McKeyMapper.java                # MC 26.4.1 InputConstants (SDL3 scancodes) -> AWT KeyEvent
+│       │   ├── ResourceLog.java                # Optional [Resources] log lines and the launcher memory warning
 │       │   ├── VideotronClientManager.java     # BrowserEngine <-> GPU manager; tickSessions() = budget, FPS, audio
 │       │   ├── VideotronControlScreen.java     # Full Remote Control GUI (Nav, URL, Res, Power, Brightness, Grid)
 │       │   ├── VideotronInteractionManager.java# Crosshair hover tracking, click, and scroll dispatch
-│       │   └── VideotronKeyboardScreen.java    # Unblurred live typing overlay (SDL3 text input)
+│       │   ├── VideotronKeyboardScreen.java    # Unblurred live typing overlay (SDL3 text input)
+│       │   ├── VideotronPresetScreen.java      # Editor for the 15 redstone presets
+│       │   └── VideotronSyncReceiver.java      # S2C payloads -> client mirror of SharedDisplayState
+│       ├── config/
+│       │   ├── CraftronServerConfig.java       # config/craftron-server.json: sizes, permissions, navigation rules
+│       │   └── NavigationRules.java            # Private network, allowlist & blocklist verdicts; also sent to clients
 │       ├── item/VideotronRemoteItem.java       # Remote item (up-close + 24-block ranged raycast)
 │       ├── mixin/MixinMouseHandler.java        # Intercepts MouseHandler.onScroll(JDD)V for web scrolling
-│       ├── network/UpdateVideotronPayload.java # C2S config sync packet
+│       ├── network/
+│       │   ├── CraftronNetwork.java            # List of all payloads + PROTOCOL_VERSION; loaders only register it
+│       │   ├── VideotronServer.java            # All C2S handling: reach, permissions, rules, broadcasts
+│       │   ├── ActionThrottle.java             # Per-player packet limit
+│       │   └── *Payload.java                   # Update/UpdatePreset/Navigate/Report* (C2S), Sync* (S2C)
 │       ├── platform/                           # IPlatformHelper SPI + CraftronServices
 │       ├── registry/CraftronRegistry.java      # Loader-bound object holders
+│       ├── sync/                               # Mode A, pure Java (no Minecraft imports)
+│       │   ├── DisplaySync.java                # Client state machine between browser and server, per screen
+│       │   ├── SharedDisplayState.java         # Page + playback + scroll; authoritative on the server, mirrored on clients
+│       │   ├── SyncConflictResolver.java       # Who wins, expected time, drift correction, ad isolation
+│       │   ├── PlaybackReport.java             # HEARTBEAT / CLAIM / YIELD
+│       │   └── PageAddresses.java              # Same page? Shareable, or a personal login page?
 │       └── videotron/
 │           ├── AdaptiveFrameRate.java          # Distance -> 30/15/5/1 FPS tiers
 │           ├── BrowserBudget.java              # Picks which screens may own a live Chromium instance
 │           ├── DisplayActivity.java            # What a screen may do now: media, repainting, FPS, upload pacing
 │           ├── LedPixelStyle.java              # OFF / SUBTLE / VIVID
 │           ├── MultiblockSolver.java           # Pure-math 6-face right-handed rectangle solver
+│           ├── RedstoneMode.java               # IGNORE / POWER_SWITCH / PRESET_SELECTOR
 │           ├── ScreenPlacement.java            # Pure-math screen rectangle: center, distance, behind-camera test
 │           ├── SpatialAudioCalculator.java     # Pure-math gain falloff & stereo pan
 │           ├── VideotronBrightness.java        # STANDARD / VIVID / HIGH / CINEMA
@@ -102,7 +133,8 @@ craftron/
     ├── AGENT_HANDOVER.md               # This document
     ├── QA_CHECKLIST_M1.md              # Completed M1 Windows QA checklist
     ├── QA_CHECKLIST_M2.md              # Completed M2 + v0.2.1 Windows QA checklist
-    └── QA_CHECKLIST_M3.md              # M3 Windows QA checklist
+    ├── QA_CHECKLIST_M3.md              # M3 Windows QA checklist
+    └── QA_CHECKLIST_M4.md              # M4 multiplayer, server rules & redstone QA checklist
 ```
 
 ---
@@ -142,8 +174,18 @@ craftron/
    - `BrowserSurface.setPaused(true)` only slows repainting. Pages stay "visible" and keep decoding video until `setMediaPaused(true)`.
 12. **Verified JCEF `152.0.6` & Networking Limits (For M4 / M6):**
    - `CefAudioHandler` / `GetAudioHandler` does **not** exist in `me.friwi:jcef-api:152.0.6` or its native `libjcef`. Do not add `--enable-media-stream` (exposes host system audio to all sites). Use WebAudio / `captureStream` in JS (non-CORS cross-origin media cannot be captured).
-   - Minecraft `26.4.1` currently registers only **C2S** (`UpdateVideotronPayload`); `fabric` (`clientboundPlay()`) and `neoforge` (`playToClient(...)`) do not register **S2C** custom payloads yet. Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
-   - `UrlSanitizer` currently permits `127.0.0.1` and private LAN IPs — server configs/guards must enforce SSRF protection (`blockPrivateNetworks`).
+   - Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
+   - `UrlSanitizer` only normalizes and permits private addresses. Always run `NavigationRules.check` before showing a URL that a player or a stored preset supplies.
+   - Chromium allows one process per `root_cache_path`. A second process reports `READY` but never opens a page, so always take the path from `ProfileDirectory.claim`.
+13. **Shared Screens (Mode A) Invariants:**
+   - Every client reports only outcomes that follow an input of its own player (`DisplaySync.onPlayerAction/onPlayerWheel`), or its own playback while it is the leader. Reporting anything else makes clients answer each other's redirects, autoplay, and ads forever.
+   - Exactly one client at a time leads playback (heartbeat every 2 s, replaced after 5 s of silence). It yields while it shows an ad or is paused by the pause menu.
+   - YouTube plays ads in the same `<video>` element as the content, and changes the address before the new video replaces the old one: never trust `currentTime` while `adShowing` or not `settled`.
+   - A reloaded page keeps reporting until the new document arrives; `PageReport.document()` tells them apart.
+   - Times are `System.nanoTime()` based and never cross the network as absolute values. Do not use `Util.getMillis()`: the client replaces its time source.
+   - Change a page only through `VideotronServer.showPage` or `SharedDisplayState.navigate`; block entity updates do not overwrite the playback of an unchanged revision.
+   - Any payload change must raise `CraftronNetwork.PROTOCOL_VERSION`.
+   - Plain `/setblock ... air` and `/fill` skip `preRemoveSideEffects`, so only breaking a controller panel (or `destroy`) hands its settings on.
 
 ---
 
@@ -162,8 +204,8 @@ craftron/
 3. **Unit Tests Required:**
    - Pure-math `SpatialAudioCalculator` + JUnit 5 tests verifying distance falloff, mute outside range, and left/center/right stereo pan sign across player yaw angles.
 
-### Milestone 4 (`v0.4.0`) — Mode A Multiplayer Sync, Permissions & Redstone Control (Next Up)
-**Target Branch:** `feat/m4-multiplayer-redstone` (branched from `develop`)
+### Milestone 4 (`v0.4.0`) — Mode A Multiplayer Sync, Permissions & Redstone Control (Released — QA Pending)
+**Target Branch:** `feat/m4-multiplayer-redstone` (merged into `develop` via PR #5, tagged `v0.4.0`)
 
 1. **Mode A: Outcome-Based 2-Way Shared Browser Sync (NO Raw Click / Keystroke Relay):**
    - **Never forward raw `(u, v)` clicks or keystrokes across client browsers in Mode A:** ads, recommendations, layouts, and logged-in Google/YouTube sessions differ per player, so replaying one player's click on another player's browser can press wrong links or act inside someone else's account.
@@ -191,12 +233,22 @@ craftron/
 4. **Unit Tests Required:**
    - Pure-Java JUnit 5 tests for `SyncConflictResolver` (`stateRevision`, anti-echo, timestamp drift math, ad-isolation rules), `CraftronServerConfig` (domain matching + SSRF private-network blocking), and `RedstoneMode` `0..15` preset mapping.
 
-### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons
+### Milestone 5 (`v0.5.0`) — Curved & 90° Corner Wrap-Around Videotrons (Next Up)
 **Target Branch:** `feat/m5-curved-corner` (branched from `develop`)
 
-1. **Curved & Corner LED Panels:**
-   - Introduce `craftron:curved_led_panel` (inner/outer 90° corner or multi-segment arc) and path-based strip topology solver (`CurvedMultiblockSolver`) generalizing `MultiblockSolver` from planar `(u, v)` grids to continuous horizontal strip paths `(s, v)` with arc-length UV parameterization `u = s / totalArcLength`.
-   - Update `LedPanelBlockEntityRenderer` to emit one quad strip per column segment along the curve/corner with seamless UV continuity, and update `VideotronRaycast` to project hits on curved/corner faces accurately.
+1. **Curved & Corner LED Panels (`craftron:curved_led_panel` + `LedPanelBlock` Compatibility):**
+   - Introduce `craftron:curved_led_panel` (or inner/outer 90° corner + multi-segment arc panels supporting horizontal walls N/S/E/W and seamlessly joining adjacent flat `LedPanelBlock` columns) with blockstate, item, block/item models, `en_us`/`id_id` translations, Creative tab entry, loot table, and crafting recipe JSON.
+   - Keep existing planar 6-face `LedPanelBlock` screens 100% backwards-compatible (existing worlds open unchanged).
+2. **Continuous Strip Topology (`CurvedMultiblockSolver`):**
+   - Generalize `MultiblockSolver` from flat `(u, v)` rectangles to an ordered horizontal strip path of columns `(s, v)` across walls/corners/curves, computing each column's 3D quad endpoints, face normal, arc-length segment `ds`, and normalized horizontal UV span `[u0, u1]` (`u = s / totalArcLength`).
+   - Enforce `CraftronServerConfig` max strip width / height limits, preserve `SharedDisplayState` / presets / audio settings on split or controller break (`copyPageFrom`), and maintain `RedstoneMode` signal scanning across all member panels.
+3. **Curved Renderer, Spatial Bounds & 3D Raycast:**
+   - Update `LedPanelBlockEntityRenderer` to emit one quad strip per column segment along the curve/corner using unlit `RenderTypes.text`, continuous fine-pitch `RenderTypes.entityTranslucent` LED grid UVs, and accurate hover cursor placement on curved/angled quads.
+   - Update `LedPanelBlockEntity.computeWorldBounds()` (for NeoForge/Fabric frustum culling and `VideotronServer` reach checks) and `ScreenPlacement` (center, nearest-point distance, and `isEntirelyBehind` across all segment corners) for accurate adaptive FPS and spatial audio.
+   - Update `VideotronRaycast` to intersect / project 3D hits onto the curved/corner strip segments so hovering, clicking, and scrolling work accurately on angled/corner panels.
+4. **Unit Tests & QA Required:**
+   - Pure-Java JUnit 5 coverage for `CurvedMultiblockSolver` (straight + 90° inner/outer corner + multi-segment curve UV continuity, right-hand normal orientation, max width/height splitting), `ScreenPlacement` bounds/distance, and `VideotronRaycast` multi-segment projection.
+   - Create `docs/QA_CHECKLIST_M5.md` and run `./gradlew check build --no-daemon` across all 4 modules.
 
 ### Milestone 6 (`v0.6.0`, After Standalone 720p WebCodecs+Audio Spike) — Mode B: Optional Host-Streamed Single Browser
 **Target Branch:** `feat/m6-host-stream` (branched from `develop`)
@@ -219,14 +271,14 @@ To keep collaboration crystal-clear between Naufal (PO/QA), Antigravity (Lead Ar
    git fetch origin
    git checkout develop
    git pull origin develop
-   git checkout -b feat/m4-multiplayer-redstone
+   git checkout -b feat/m5-curved-corner
    ```
 2. **Verify locally before pushing:**
    ```bash
    ./gradlew check build --no-daemon
    ```
 3. **Open a Pull Request into `develop`** using the repository's `.github/PULL_REQUEST_TEMPLATE.md`:
-   - Prefix PR title with `[M4]` / `[Fix]` etc.
+   - Prefix PR title with `[M5]` / `[Fix]` etc.
    - Include a **"Handover Notes for Lead Review"** section summarizing design choices, any MC 26.4.1 APIs touched, and test results.
    - Wait for GitHub Actions CI (`Build & Test`) to turn green.
 4. **Lead Review & Release Gate:**

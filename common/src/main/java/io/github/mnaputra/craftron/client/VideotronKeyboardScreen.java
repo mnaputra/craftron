@@ -83,6 +83,7 @@ public class VideotronKeyboardScreen extends Screen {
             int awtKey = McKeyMapper.toAwtKeyCode(event.key());
             int awtMods = McKeyMapper.toAwtModifiers(event);
             if (awtKey != java.awt.event.KeyEvent.VK_UNDEFINED) {
+                VideotronClientManager.getInstance().notePlayerAction(controllerPos);
                 surface.sendKeyEvent(awtKey, awtMods, true);
             }
         }
@@ -109,6 +110,7 @@ public class VideotronKeyboardScreen extends Screen {
     public boolean charTyped(CharacterEvent event) {
         BrowserSurface surface = VideotronClientManager.getInstance().getSurface(controllerPos);
         if (surface != null) {
+            VideotronClientManager.getInstance().notePlayerAction(controllerPos);
             String str = event.codepointAsString();
             for (int i = 0; i < str.length(); i++) {
                 surface.sendCharTyped(str.charAt(i));
@@ -121,6 +123,7 @@ public class VideotronKeyboardScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         BrowserSurface surface = VideotronClientManager.getInstance().getSurface(controllerPos);
         if (surface != null) {
+            VideotronClientManager.getInstance().notePlayerWheel(controllerPos);
             surface.sendMouseWheel(surface.frameBuffer().width() / 2, surface.frameBuffer().height() / 2, scrollY);
             return true;
         }

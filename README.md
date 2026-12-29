@@ -42,6 +42,9 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **Spatial Audio** | Volume fades with distance (silent past `audioRadius`) and pans left/right as you turn. Covers iframes too; non-CORS streams still fade by distance without panning. |
 | **Adaptive FPS & Browser Budget** | Scales repaint rate by distance (`30` / `15` / `5` / `1` FPS) and limits active Chromium tabs to the nearest screens (`8` by default). Far screens freeze on their last frame and reopen the same page when you walk back. |
 
+| **Watching Together** | Links, play/pause, seeking, speed, and scrolling reach everyone at the screen; late joiners catch up. Ads and login pages stay with the player who sees them. |
+| **Redstone Control** | Turn screens on and off with redstone, or pick one of 15 preset pages by signal strength. |
+
 ---
 
 ## Controls
@@ -63,7 +66,7 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **M1: Videotron MVP** | `0.1.0` | Done | 6-face multiblock panels, JCEF auto-downloader, URL/resolution/power GUI & sync |
 | **M2: Interaction & Remote** | `0.2.1` | Done | Direct GPU upload with dirty rects, anti-cull bounds, brightness LUT, fine LED grid, raycast click/scroll, Keyboard Mode, Remote item |
 | **M3: Spatial Audio & Budget** | `0.3.1` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget, pause-menu suspend & double-buffered pixels |
-| **M4: Multiplayer & Redstone** | `0.4.0` | Planned | 2-way URL/playback/scroll sync (Mode A) with ad isolation, SSRF & domain rules, permissions, Redstone switch & 1–15 preset selector |
+| **M4: Multiplayer & Redstone** | `0.4.2` | Released | 2-way URL/playback/scroll sync (Mode A), ad isolation, SSRF & domain rules, permissions, Redstone, 1–15 presets, multi-instance profile lock & unfocused FPS/resource diagnostics |
 | **M5: Curved & Corner Screens** | `0.5.0` | Planned | Concave/convex panels and 90° wrap-around corners with continuous UV mapping |
 | **M6: Host Streaming (Mode B)** | `0.6.0` | Planned | Optional single-browser VP8/Opus host-relay streaming over a dedicated port (follows standalone spike) |
 
@@ -96,6 +99,30 @@ Created at `.minecraft/config/craftron-client.json` (restart Minecraft after edi
 | `maxActiveBrowsers` | `8` | `1`–`32` | Max number of live Chromium tabs; extra screens pause on their last frame |
 | `maxRenderFps` | `30` | `5`–`30` | Frame rate cap of screens up to 1280x720 |
 | `maxRenderFpsHighRes` | `24` | `5`–`30` | Frame rate cap of screens above 1280x720 |
+| `unfocusedRenderFps` | `15` | `5`–`30` | Frame rate cap of all screens while you use another window |
+| `resourceLogSeconds` | `0` | `0`, `10`–`3600` | Seconds between two `[Resources]` lines in `logs/latest.log`; `0` turns them off |
+
+#### If the Game Stutters
+
+- **Do not give the game too much memory.** Java fills what the launcher allows (`-Xmx`) before cleaning up, which leaves too little for Chromium and Windows. 3–4 GB is enough for Minecraft with this mod; two games on one PC need that twice. The log warns when more than half of the computer's memory is allowed.
+- Set `resourceLogSeconds` to `30` to see where memory and CPU go. "Java heap used" rising and dropping again is normal. A leak shows as a value that keeps rising after each drop, or as more and more Chromium processes. Chromium's own memory is listed in the Task Manager as `jcef_helper`.
+- Lower the screen resolution or `maxRenderFps`, and limit the game's own frame rate in the video settings.
+
+### Server Config
+
+Created at `config/craftron-server.json` on the server, or in `.minecraft` for singleplayer and LAN worlds (restart after editing):
+
+| Key | Default | Description |
+| :--- | :---: | :--- |
+| `maxScreenWidth` | `24` | Maximum screen width in blocks (`1`–`24`); larger walls become several screens |
+| `maxScreenHeight` | `16` | Maximum screen height in blocks (`1`–`16`) |
+| `requireOpToEditUrl` | `false` | Only operators may change pages and presets |
+| `allowGuestInteraction` | `true` | Whether players who are not operators may control screens at all |
+| `blockPrivateNetworks` | `true` | Blocks `localhost`, `127.0.0.1`, LAN addresses, and local names |
+| `domainAllowlist` | `[]` | If not empty, only these domains and their subdomains can be opened |
+| `domainBlocklist` | `[]` | These domains and their subdomains can never be opened |
+
+Rules look at addresses, not at what they resolve to: a public domain pointing at a private IP is not detected.
 
 ---
 

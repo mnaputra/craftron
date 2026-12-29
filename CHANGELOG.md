@@ -10,12 +10,54 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Planned
-- **Milestone 4 (`0.4.0`):** Mode A 2-way shared browser sync (URL, play/pause, timestamp, scroll + ad-desync isolation), `S2C` payload support, server domain/SSRF/permission controls, and Redstone power/analog preset switching.
 - **Milestone 5 (`0.5.0`):** Curved LED Panels and 90° wrap-around corner Videotrons with continuous UV mapping.
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
 ### Fixed
 - NeoForge: the mod icon is declared with `iconFile` instead of the deprecated `logoFile`. This removes the loading warning screen in development clients. The icon now appears next to Craftron in the mod list instead of as a large image in the info panel.
+
+---
+
+## [0.4.2] - 2026-12-29
+
+### Added
+- `resourceLogSeconds` in `config/craftron-client.json` (off by default) writes memory, CPU, Chromium processes, and screen activity (`[Resources]`) to the game log, to tell a leak from a heavy page or a full computer.
+- The log warns when the launcher allows the game more than half of the computer's memory, which starves Chromium and a second game on the same PC.
+- Settings introduced by an update are added to an existing `config/craftron-client.json`; everything already in it stays.
+
+### Changed
+- Screens run at 15 FPS at most (`unfocusedRenderFps`) while the player uses another window, and stop repainting while the game is minimized. Sound and synchronization continue.
+
+---
+
+## [0.4.1] - 2026-12-28
+
+### Fixed
+- Two games started from the same game directory (for example to test multiplayer on one PC) both show their screens. The second one was stuck on the standby pattern, because Chromium allows only one process per browser profile. It now uses its own profile (`craftron/browser-cache-2`, ...) locked via `ProfileDirectory`, with separate website logins.
+
+---
+
+## [0.4.0] - 2026-12-28
+
+### Added (Milestone 4 — Shared Screens, Server Rules & Redstone)
+- **Watching together:** opening a link, Back/Forward, play, pause, seeking, playback speed, and scrolling on a screen now reach everyone looking at it, whether done in the world or in the Remote GUI. Only the result is shared, never clicks or key presses.
+- Players who join or come back later continue at the current position. Differences below 1.2 seconds are left alone.
+- **Ads stay with the player who sees them:** a YouTube ad neither stops nor moves the video for others, and the player catches up once it is over.
+- **Login pages stay private:** pages for signing in, and addresses carrying login tokens, are only shown to the player who opened them.
+- **Server rules** in `config/craftron-server.json`: `maxScreenWidth`, `maxScreenHeight`, `requireOpToEditUrl`, `allowGuestInteraction`, `blockPrivateNetworks`, `domainAllowlist`, `domainBlocklist`. The server checks every request, explains refusals in chat, and takes the player back to the shared page. Players' browsers also stop redirects to forbidden addresses.
+- **Redstone:** screens can ignore redstone (default), be turned on and off by it, or show one of 15 preset pages chosen by signal strength. Mode and presets are edited in the Remote GUI (`VideotronPresetScreen`).
+- Milestone 4 QA checklist ([`docs/QA_CHECKLIST_M4.md`](docs/QA_CHECKLIST_M4.md)) and unit tests, including a simulation of several players with ads, buffering, and latency.
+
+### Changed
+- **Addresses in private networks (`localhost`, `127.0.0.1`, `192.168.x.x`, `*.local`, ...) are blocked by default**, also in singleplayer. Set `blockPrivateNetworks` to `false` to show pages from your own network.
+- Client and server must run the same Craftron version (NeoForge payload protocol bumped to version `4`; added `S2C` payload support across Fabric & NeoForge).
+- **Apply & Sync** only changes the page if the URL was edited, so changing e.g. the volume no longer takes everyone back to an earlier page.
+- A screen reopened after freezing shows what the others are watching instead of the page this player last had open.
+
+### Fixed
+- Breaking the bottom-left panel of a screen no longer resets the URL, volume, and other settings of the remaining panels.
+- Addresses containing characters such as `|` or `{` are accepted instead of being replaced with the default page.
+- Text typed into the URL field survives resizing the game window.
 
 ---
 
@@ -129,7 +171,10 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/mnaputra/craftron/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/mnaputra/craftron/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/mnaputra/craftron/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mnaputra/craftron/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mnaputra/craftron/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/mnaputra/craftron/compare/v0.2.0...v0.2.1

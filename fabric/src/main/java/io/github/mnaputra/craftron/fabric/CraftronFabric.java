@@ -5,17 +5,20 @@ import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.block.LedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
-import io.github.mnaputra.craftron.network.UpdateVideotronPayload;
+import io.github.mnaputra.craftron.network.CraftronNetwork;
+import io.github.mnaputra.craftron.network.VideotronServer;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
@@ -79,16 +82,22 @@ public final class CraftronFabric implements ModInitializer {
 
         CraftronRegistry.bind(() -> ledPanelBlock, () -> ledPanelItem, () -> remoteItem, () -> ledPanelBeType);
 
-        PayloadTypeRegistry.serverboundPlay().register(
-                UpdateVideotronPayload.TYPE,
-                UpdateVideotronPayload.STREAM_CODEC
-        );
-        ServerPlayNetworking.registerGlobalReceiver(
-                UpdateVideotronPayload.TYPE,
-                (payload, context) -> context.server().execute(() ->
-                        UpdateVideotronPayload.handleOnServer(payload, context.player()))
-        );
+        CraftronNetwork.SERVERBOUND.forEach(CraftronFabric::registerServerbound);
+        CraftronNetwork.CLIENTBOUND.forEach(CraftronFabric::registerClientbound);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                VideotronServer.onPlayerJoin(handler.getPlayer()));
 
         CraftronCommon.init();
+    }
+
+    private static <T extends CustomPacketPayload> void registerServerbound(CraftronNetwork.Serverbound<T> payload) {
+        PayloadTypeRegistry.serverboundPlay().register(payload.type(), payload.codec());
+        ServerPlayNetworking.registerGlobalReceiver(payload.type(), (received, context) ->
+                context.server().execute(() -> payload.handler().accept(received, context.player())));
+    }
+
+    /** The client entrypoint registers the handlers. */
+    private static <T extends CustomPacketPayload> void registerClientbound(CraftronNetwork.Clientbound<T> payload) {
+        PayloadTypeRegistry.clientboundPlay().register(payload.type(), payload.codec());
     }
 }
