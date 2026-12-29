@@ -48,8 +48,8 @@
   - **QA:** M5 Sections 1–9 signed off; Sections 10–12 ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)) and Phase 6A Windows benchmark ([`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)) ready for unified `v0.5.2` testing.
 
 ### Next Up
-- **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`). The Linux gate passed; the Windows run is pending ([`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md), [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)). Read §4 of the report before starting Phase 6B.
-- **Phase 6B (`v0.6.0`):** **Milestone 6 — Mode B: True Single-Browser Host-Streamed Video & Audio**, finalized in [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md).
+- **Phase 6A Spike:** **PASSED (GO)** on both Linux and Naufal's Windows 11 laptop (real YouTube `720p30`: 55% extra CPU, 132 ms latency, 139 MB viewer RAM, 0 errors over 321 s; [`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md), [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)).
+- **Phase 6B (`feat/m6-host-stream` → `v0.6.0`):** **Milestone 6 — Mode B: True Single-Browser Host-Streamed Video & Audio**, finalized with Phase 6A refinements in [`M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md).
 
 ---
 
@@ -286,15 +286,15 @@ craftron/
    - Pure-Java JUnit 5 coverage for `CurvedMultiblockSolver` (straight + 90° inner/outer corner + multi-segment curve UV continuity, right-hand normal orientation, max width/height splitting), `ScreenPlacement` bounds/distance, and `VideotronRaycast` multi-segment projection.
    - Signed off in [`docs/QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md) (Sections 1–9).
 
-### Milestone 6 (`v0.6.0`) — Mode B: True Single-Browser Host-Streamed Video & Audio (Finalized Plan)
-> **Full Engineering Specification:** Read [`docs/M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md) before writing any code.
+### Milestone 6 (`v0.6.0`) — Mode B: True Single-Browser Host-Streamed Video & Audio (**GO FOR PHASE 6B**)
+> **Full Engineering Specification:** Read [`docs/M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md) and [`docs/M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md) §4 before writing any code.
 
 **Execution Sequence (Two-Stage Gate):**
-1. **Phase 6A — Pre-Requisite Whole-Page Benchmark Spike (`spike/m6-encode-bench`, No Release):**
-   - Benchmark `onPaint` (`720p30` / `480p30`) → Chromium WebCodecs `VideoEncoder` (VP8) + `SpatialAudioScript` WebAudio `MediaStreamDestination` → WebCodecs `AudioEncoder` (Opus 48 kHz) → shared hidden `ViewerStreamSurface` decoder (`BrowserFrameBuffer`).
-   - **Go/No-Go Gate:** Extra host CPU `< 1` core (target `<= 65%` on Windows laptop), E2E latency `< 1000 ms`, zero OOM over 5 minutes continuous YouTube playback, clean non-CORS audio detection.
-2. **Phase 6B — Full Mode B Implementation (`feat/m6-host-stream` → `v0.6.0`, After Phase 6A Passes):**
-   - **Dedicated Secondary TCP Relay (`StreamRelayServer`):** Token-authenticated via MC `CraftronNetwork` (`PROTOCOL_VERSION = "5"`), keyframe-aligned drop-tail ring buffer (`KeyframeRingBuffer`) so slow viewers never stall gameplay ticks or the host, configurable `streamRelayPort` (`25575`), adaptive `720p30 → 480p30 → 480p15` ladder.
+1. **Phase 6A — Pre-Requisite Whole-Page Benchmark Spike (**PASSED ON LINUX & WINDOWS 11 YOUTUBE**):**
+   - Verified `720p30` YouTube on Windows 11 (`55%` extra host CPU, `132 ms` latency, `139 MB` viewer RAM, `0` errors over `321 s` with 20% drops) and Linux (`61–64%` CPU).
+   - Mandatory empirical mandates folded into [`docs/M6_MODE_B_SPEC.md`](M6_MODE_B_SPEC.md): `http://127.0.0.1:<port>/<token>/` (never `about:blank`), `I420` WebSocket both ways (no `onPaint` on viewer), VP8 `L1T2` + rate-limited keyframe-on-request, and `craftronQuery` Opus audio with host-aligned PTS.
+2. **Phase 6B — Full Mode B Implementation (`feat/m6-host-stream` → `v0.6.0`, **READY TO START**):**
+   - **Dedicated Secondary TCP Relay (`StreamRelayServer`):** Token-authenticated via MC `CraftronNetwork` (`PROTOCOL_VERSION = "5"`), temporal-layer-first + keyframe-aligned drop-tail ring buffer (`KeyframeRingBuffer`) so slow viewers never stall gameplay ticks or the host, configurable `streamRelayPort` (`25575`), adaptive `720p30 → 480p30 → 480p15` ladder.
    - **Ephemeral Blank Host Profile & Exemption:** `createIsolatedHostSurface(...)` uses a blank `CefRequestContext` (never the host's personal profile) and is exempt from `OFF_SCREEN_PAUSE_DELAY_MS` / `BrowserBudget` eviction while hosting.
    - **Mode A Hybrid Failover & Raw Input Relay:** Host shadows Mode A `(url, mediaTime, playing, scroll)` every 2s so host disconnect/crash triggers seamless `HostElection` handover (`hostEpoch`-fenced) or clean fallback to Mode A. Raw `(u, v)` mouse/wheel/key relay (`RelayInputPayload`) is enabled **only** in Mode B with reach/permission/throttle checks and HUD attribution.
    - **Viewer Spatial & M5 Compatibility:** `ViewerStreamSurface` implements `BrowserSurface`, writing decoded frames to `BrowserFrameBuffer` and spatialized WebAudio through `SpatialAudioCalculator`, preserving M5 curved/corner screens and stereo panning automatically.
@@ -311,7 +311,7 @@ To keep collaboration crystal-clear between Naufal (PO/QA), Antigravity (Lead Ar
    git fetch origin
    git checkout develop
    git pull origin develop
-   git checkout -b spike/m6-encode-bench
+   git checkout -b feat/m6-host-stream
    ```
 2. **Verify locally before pushing:**
    ```bash

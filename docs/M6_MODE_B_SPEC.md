@@ -65,20 +65,28 @@ Before touching gameplay or networking, prove that **whole-page `onPaint` → VP
 
 ---
 
-### Phase 6B — Full Mode B Implementation (`v0.6.0`)
-**Target Branch:** `feat/m6-host-stream` (branched from `develop`, targeting `v0.6.0` after Phase 6A gate passes)
+### Phase 6B — Full Mode B Implementation (`v0.6.0`) — **READY TO START (Phase 6A Gate PASSED)**
+**Target Branch:** `feat/m6-host-stream` (branched from `develop`, targeting `v0.6.0`)
+
+> **Mandatory Phase 6A Empirical Refinements (Measured on Linux & Windows 11 YouTube 720p30 — see [`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md)):**
+> 1. **Secure Local Origin (NEVER `about:blank`):** Chromium disables WebCodecs (`VideoEncoder`/`VideoDecoder`) on `about:blank`. Serve the hidden encoder & decoder worker pages from a per-process loopback HTTP/WebSocket server at `http://127.0.0.1:<port>/<random-token>/` (token-gated so arbitrary web pages cannot connect).
+> 2. **I420 over `127.0.0.1` WebSocket Both Ways (NO `onPaint` on Viewer):** Push dirty-rect-updated `I420` from Java → encoder page (`30%` CPU on Windows, ~17 ms encode), and pull decoded `I420` from viewer decoder page → `BrowserFrameBuffer` over WebSocket reusing `ArrayBuffer`s (`49 MB` page / `139 MB` total Chromium on Windows vs `171 MB` on Windows / `582 MB` on Linux with `onPaint`).
+> 3. **VP8 `L1T2` (2 Temporal Layers) + Keyframe-on-Request:** Encode VP8 with `scalabilityMode: 'L1T2'` (`17.5–23 FPS` smooth degradation at 20% packet loss vs `2.7 FPS` without layers) + adaptive keyframe requests rate-limited to `>= 500 ms` per screen (allowing longer keyframe intervals when pages are idle).
+> 4. **Audio Transport, Clock Sync & Edge Cases:** Send encoded Opus (`48 kHz`, stereo, `96 kbps`) chunks out of the streamed page via `craftronQuery` (CSP-safe), tap `captureStream()` to reject redirected non-CORS audio cleanly (falling back to video-only notice), also decide/tap `AudioContext.destination` when games/apps synthesize WebAudio directly, and align `audio` PTS strictly to the host video epoch so `YouTube` playback never hits late audio discards (`audioLate == 0`).
 
 #### A. Wire Protocol & Dedicated Relay (`browser-core` + `common`)
 1. **Binary Stream Frame Format (`browser-core/.../stream/StreamFrameCodec.java`):**
    - Framed TCP stream messages (`int length` + payload) over `StreamRelayServer`:
      - `HELLO` (`role: HOST_INGEST | VIEWER_SUB`, `screenId`, `hostEpoch`, `authToken`, `capabilities`)
-     - `VIDEO_CHUNK` (`seq`, `ptsUs`, `flags [KEYFRAME]`, `width`, `height`, `vp8Bytes`)
+     - `DECODER_CONFIG` (`codec`, `codedWidth`, `codedHeight`, `colorSpace`)
+     - `VIDEO_CHUNK` (`seq`, `baseIndex`, `ptsUs`, `flags [KEYFRAME]`, `temporalLayerId`, `width`, `height`, `vp8Bytes`)
      - `AUDIO_CHUNK` (`seq`, `ptsUs`, `sampleRate`, `channels`, `opusBytes`)
+     - `NEED_KEYFRAME` (viewer → relay → host, rate-limited `>= 500 ms` across all viewers of a screen)
      - `STREAM_STATS` (`bitrateKbps`, `fps`, `encodeMs`, `corsAudioBlocked`)
 2. **Server Relay (`common/.../stream/StreamRelayServer.java`):**
    - Pure-Java NIO / Java 25 Virtual-Thread relay socket server bound to `streamRelayPort` (default `25575`, lifecycle tied to `MinecraftServer` start/stop).
    - Authenticates every socket against active `(screenPos, hostEpoch, sessionToken)` issued by `VideotronServer`; rejects/closes unauthorized or stale-epoch connections immediately.
-   - **Per-Screen Keyframe Ring Buffer:** Buffers from the latest VP8 keyframe forward. If a viewer's socket write blocks or queue exceeds threshold (e.g., `> 12` frames or `> 400 ms`), **drop tail back to the next keyframe** — host and fast viewers never stutter.
+   - **Per-Screen Keyframe Ring Buffer (`KeyframeRingBuffer` + `KeyframeGate`):** Drops upper temporal layer (`layer > 0`) frames first under viewer backpressure before falling back to dropping to the next keyframe — host and fast viewers never stutter.
    - **Global Bandwidth Guard:** Enforces configurable `maxRelayTotalMbps` and `maxHostedScreens` so hosting cannot saturate a small server's upload pipe.
 
 #### B. Control Plane, Host Election & Mode A Hybrid Failover (`common`)
@@ -91,7 +99,7 @@ Before touching gameplay or networking, prove that **whole-page `onPaint` → VP
    - **Election:** Eligible host = active tracking player in range, `allowModeB` client cap OK, not game-paused, lowest ping / explicit host priority.
    - **Hybrid Mode A Shadow Sync:** Even while Mode B runs, the Host's `HostStreamSurface` reports Mode A `(url, mediaPlaying, mediaTimeSec, scrollX, scrollY)` every ~2s to `SharedDisplayState`.
    - **Failover Ladder:**
-     - If Host upload stalls -> Host auto-steps down `720p30` → `480p30` → `480p15` before yielding.
+     - If Host upload/CPU stalls -> Host auto-steps down `720p30` → `480p30` (`18%` host CPU on Windows) → `480p15` before yielding.
      - If Host disconnects / closes / crashes / stays ESC-paused > `10s` -> Server increments `hostEpoch`, elects the next eligible tracking player (who spawns a fresh ephemeral host browser at Mode A's exact URL/timestamp/scroll), OR gracefully falls back to `MODE_A_SHARED` (notifying viewers `"Host left — switched to Mode A sync"`).
      - If a viewer's firewall/NAT blocks `streamRelayPort` -> Viewer automatically falls back locally to Mode A for that screen with an informative actionbar message instead of showing a permanent black screen!
 
@@ -104,7 +112,7 @@ Before touching gameplay or networking, prove that **whole-page `onPaint` → VP
 3. **Shared Viewer Decoder (`ViewerStreamSurface`):**
    - Implements `BrowserSurface`:
      - Routes `sendMouse*` / `sendKeyEvent` / `sendCharTyped` through `RelayInputPayload` to the Host (respecting `hostEpoch` and permissions).
-     - Receives VP8/Opus frames from `StreamRelayClient` -> decodes via **one shared per-client hidden Chromium WebCodecs decoder worker** (keeping viewer RAM/CPU minimal) -> writes decoded RGBA into `BrowserFrameBuffer` (`ColorAdjustment` + `DirtyRegion` preserved!) and spatialized WebAudio (`GainNode` + `StereoPannerNode` driven by `SpatialAudioCalculator` on every tick!).
+     - Receives VP8/Opus frames from `StreamRelayClient` -> decodes via **one shared per-client hidden `http://127.0.0.1:<port>/<token>/` WebCodecs decoder worker** (`I420` WebSocket pull, NO `onPaint`!) -> writes decoded RGBA into `BrowserFrameBuffer` (`ColorAdjustment` + `DirtyRegion` preserved!) and spatialized WebAudio (`GainNode` + `StereoPannerNode` driven by `SpatialAudioCalculator` on every tick!).
 4. **UI & HUD (`VideotronControlScreen` + Overlay):**
    - Mode selector (`Mode A: Independent Browsers` vs `Mode B: Live Host Stream`) when `allowModeBStreaming == true`.
    - Live status pill: `[LIVE • Host: Naufal • 720p30 • 1.4 Mbps • 42ms]`, plus `"Controlled by <Player>"` indicator when another player moves/clicks the shared cursor.
