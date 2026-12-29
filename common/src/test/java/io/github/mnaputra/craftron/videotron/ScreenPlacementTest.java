@@ -3,6 +3,8 @@ package io.github.mnaputra.craftron.videotron;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.FaceBasis;
 import io.github.mnaputra.craftron.videotron.MultiblockSolver.IntPos;
 import io.github.mnaputra.craftron.videotron.PanelProfile.Shape;
+import io.github.mnaputra.craftron.videotron.ScreenPlacement.Notch;
+import io.github.mnaputra.craftron.videotron.ScreenPlacement.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -98,5 +100,39 @@ class ScreenPlacementTest {
                 new IntPos(0, 0, 0), List.of(new PanelProfile(Shape.INNER_CORNER, FaceBasis.SOUTH)), 1);
         assertEquals(1, alone.length(), 1e-9);
         assertEquals(2, alone.distanceTo(0.5, 0.5, 3), 1e-9);
+    }
+
+    @Test
+    void closesTheCasingBehindADiagonalRow() {
+        // Seen from the south-east; the blocks at (0, 0) and (1, -1) only touch along the edge at x = 1, z = 0
+        ScreenPlacement row = ScreenPlacement.of(new IntPos(0, 5, 0),
+                List.of(new PanelProfile(Shape.SLANT, FaceBasis.SOUTH), new PanelProfile(Shape.SLANT, FaceBasis.SOUTH)), 3);
+        assertEquals(1, row.notches().size());
+        Notch notch = row.notches().getFirst();
+        assertEquals(new Vector(1, 5, 0), notch.edge());
+        assertEquals(new IntPos(0, 5, -1), notch.cell());
+        // From one back corner to the other, seen from the north-west
+        assertEquals(new Vector(1, 5, -1), notch.left());
+        assertEquals(new Vector(0, 5, 0), notch.right());
+        assertTrue(notch.normal().dot(row.facets().getFirst().normal()) < -0.999);
+    }
+
+    @Test
+    void closesTheCasingOnBothSidesOfAHollowCurve() {
+        List<PanelProfile> columns = List.of(PanelProfile.flat(FaceBasis.SOUTH),
+                new PanelProfile(Shape.INNER_CURVE, FaceBasis.WEST), PanelProfile.flat(FaceBasis.WEST));
+        ScreenPlacement hollow = ScreenPlacement.of(new IntPos(0, 0, 0), columns, 2);
+        assertEquals(List.of(new IntPos(1, 0, 0), new IntPos(2, 0, 1)), hollow.notches().stream().map(Notch::cell).toList());
+        // Both gaps end at the back corner of the curved panel and lie in one plane
+        assertEquals(hollow.notches().get(0).left(), hollow.notches().get(1).right());
+        assertEquals(hollow.notches().get(0).normal(), hollow.notches().get(1).normal());
+    }
+
+    @Test
+    void panelsSideBySideHaveNoGap() {
+        ScreenPlacement corner = ScreenPlacement.of(new IntPos(0, 0, 0), List.of(PanelProfile.flat(FaceBasis.SOUTH),
+                new PanelProfile(Shape.OUTER_CURVE, FaceBasis.SOUTH), PanelProfile.flat(FaceBasis.EAST)), 1);
+        assertTrue(corner.notches().isEmpty());
+        assertTrue(ScreenPlacement.of(new IntPos(0, 0, 0), FaceBasis.UP, 4, 4).notches().isEmpty());
     }
 }

@@ -10,6 +10,7 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ## [Unreleased]
 
 ### Fixed
+- The back of a bent screen is one closed wall. Panels in a diagonal row and beside a hollow curve used to look like separate pillars with narrow gaps to look through.
 - Changing the resolution of a screen no longer leaves black bars around a page that does not move, which was most noticeable in a game window without focus. Chromium sometimes painted the new layout into a last frame of the old size; a proper frame is now requested.
 
 ### Planned
