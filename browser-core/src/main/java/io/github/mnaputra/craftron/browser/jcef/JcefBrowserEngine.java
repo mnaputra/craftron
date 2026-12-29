@@ -7,6 +7,9 @@ import io.github.mnaputra.craftron.browser.BrowserStatus;
 import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.ProfileDirectory;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.browser.stream.HostStreamHandle;
+import io.github.mnaputra.craftron.browser.stream.LocalStreamBridge;
+import io.github.mnaputra.craftron.browser.stream.RemoteInputSink;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.CefInitializationException;
 import me.friwi.jcefmaven.EnumProgress;
@@ -21,16 +24,19 @@ import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
 import org.cef.browser.CefMessageRouter;
 import org.cef.browser.CefMessageRouter.CefMessageRouterConfig;
+import org.cef.browser.CefRequestContext;
 import org.cef.browser.CraftronOsrBrowser;
 import org.cef.callback.CefQueryCallback;
 import org.cef.handler.CefDisplayHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefMessageRouterHandlerAdapter;
+import org.cef.handler.CefRequestContextHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
 import org.cef.network.CefRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -43,6 +49,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import javax.swing.SwingUtilities;
 
@@ -60,6 +68,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
 
     private final AtomicBoolean startTriggered = new AtomicBoolean(false);
     private final Set<JcefBrowserSurface> activeSurfaces = ConcurrentHashMap.newKeySet();
+    private final Set<CefBrowser> internalWorkers = ConcurrentHashMap.newKeySet();
     /** One per native page, from its creation until Chromium has closed it, which is later than its surface. */
     private final Set<CompletableFuture<Void>> openPages = ConcurrentHashMap.newKeySet();
     private final ExecutorService initExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -72,6 +81,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
     private volatile float downloadProgress = 0.0f;
     private volatile String statusMessage = "Idle";
     private volatile BrowserConfig activeConfig;
+    private volatile LocalStreamBridge localBridge;
     /** Held until the process ends, because Chromium may outlive a {@link #shutdown()} that timed out. */
     private volatile ProfileDirectory profileDirectory;
     private volatile CefApp cefApp;
@@ -227,6 +237,17 @@ public final class JcefBrowserEngine implements BrowserEngine {
 
     @Override
     public BrowserSurface createSurface(String initialUrl, int width, int height) {
+        return createSurfaceInternal(initialUrl, width, height, null);
+    }
+
+    @Override
+    public BrowserSurface createIsolatedHostSurface(String initialUrl, int width, int height) {
+        // Ephemeral blank request context: Mode B hosted pages never share the host player's personal profile/cookies.
+        CefRequestContext isolated = CefRequestContext.createContext(new CefRequestContextHandlerAdapter() {});
+        return createSurfaceInternal(initialUrl, width, height, isolated);
+    }
+
+    private BrowserSurface createSurfaceInternal(String initialUrl, int width, int height, CefRequestContext context) {
         if (status != BrowserStatus.READY || cefClient == null) {
             throw new IllegalStateException("Chromium engine is not ready (status=" + status + ")");
         }
@@ -240,7 +261,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
         browserSettings.windowless_frame_rate = fps;
 
         CraftronOsrBrowser osrBrowser = new CraftronOsrBrowser(
-                cefClient, safeUrl, null, browserSettings, clampedW, clampedH, frameBuffer
+                cefClient, safeUrl, context, browserSettings, clampedW, clampedH, frameBuffer
         );
         JcefBrowserSurface surface = new JcefBrowserSurface(
                 osrBrowser, frameBuffer, safeUrl, fps, activeSurfaces::remove);
@@ -251,6 +272,92 @@ public final class JcefBrowserEngine implements BrowserEngine {
         nativeClosed.thenRun(() -> openPages.remove(nativeClosed));
         osrBrowser.createImmediately();
         return surface;
+    }
+
+    private synchronized LocalStreamBridge ensureLocalBridge() {
+        if (localBridge == null) {
+            try {
+                LocalStreamBridge bridge = new LocalStreamBridge();
+                bridge.registerHttp("encoder", LocalStreamBridge.loadResource("encoder.html"));
+                bridge.registerHttp("viewer", LocalStreamBridge.loadResource("viewer.html"));
+                localBridge = bridge;
+            } catch (IOException e) {
+                throw new IllegalStateException("Failed to start local Mode B WebCodecs bridge", e);
+            }
+        }
+        return localBridge;
+    }
+
+    CraftronOsrBrowser openInternalWorker(String loopbackUrl) {
+        if (status != BrowserStatus.READY || cefClient == null) {
+            throw new IllegalStateException("Chromium engine is not ready (status=" + status + ")");
+        }
+        BrowserFrameBuffer dummy = new BrowserFrameBuffer(64, 64);
+        CefBrowserSettings settings = new CefBrowserSettings();
+        settings.windowless_frame_rate = 1;
+        CraftronOsrBrowser worker = new CraftronOsrBrowser(cefClient, loopbackUrl, null, settings, 64, 64, dummy);
+        internalWorkers.add(worker);
+        CompletableFuture<Void> nativeClosed = worker.nativeClosed();
+        openPages.add(nativeClosed);
+        nativeClosed.thenRun(() -> {
+            openPages.remove(nativeClosed);
+            internalWorkers.remove(worker);
+        });
+        worker.createImmediately();
+        return worker;
+    }
+
+    void closeInternalWorker(CraftronOsrBrowser worker) {
+        if (worker != null) {
+            try {
+                worker.closeForGood();
+            } catch (Throwable ignored) {
+                // Best-effort cleanup
+            }
+        }
+    }
+
+    @Override
+    public HostStreamHandle startHostStream(
+            BrowserSurface hostSurface,
+            String relayHost,
+            int relayPort,
+            String screenKey,
+            int hostEpoch,
+            String authToken,
+            int width,
+            int height,
+            int fps,
+            int bitrateKbps,
+            Consumer<String> onDisconnected
+    ) {
+        if (!(hostSurface instanceof JcefBrowserSurface jcefSurface)) {
+            throw new IllegalArgumentException("Host stream requires a JcefBrowserSurface");
+        }
+        LocalStreamBridge bridge = ensureLocalBridge();
+        return new HostStreamPublisher(
+                jcefSurface, bridge, this, relayHost, relayPort, screenKey, hostEpoch, authToken,
+                width, height, fps, bitrateKbps, onDisconnected
+        );
+    }
+
+    @Override
+    public BrowserSurface createViewerStreamSurface(
+            String relayHost,
+            int relayPort,
+            String screenKey,
+            int hostEpoch,
+            String authToken,
+            int width,
+            int height,
+            RemoteInputSink inputSink,
+            BiConsumer<String, Boolean> onStreamEnded
+    ) {
+        LocalStreamBridge bridge = ensureLocalBridge();
+        return new ViewerStreamSurface(
+                bridge, this, relayHost, relayPort, screenKey, hostEpoch, authToken, width, height,
+                inputSink, onStreamEnded
+        );
     }
 
     @Override
@@ -285,6 +392,11 @@ public final class JcefBrowserEngine implements BrowserEngine {
         public boolean onBeforeBrowse(
                 CefBrowser browser, CefFrame frame, CefRequest request, boolean userGesture, boolean isRedirect
         ) {
+            LocalStreamBridge bridge = localBridge;
+            if (bridge != null && internalWorkers.contains(browser)
+                    && request.getURL() != null && request.getURL().startsWith(bridge.baseUrl())) {
+                return false; // Allow internal token-gated encoder/decoder workers only
+            }
             NavigationFilter filter = navigationFilter;
             try {
                 return !filter.allows(request.getURL(), frame.isMain());
@@ -324,6 +436,18 @@ public final class JcefBrowserEngine implements BrowserEngine {
             surface.close();
         }
         activeSurfaces.clear();
+
+        for (CefBrowser worker : internalWorkers) {
+            if (worker instanceof CraftronOsrBrowser osr) {
+                osr.closeForGood();
+            }
+        }
+        internalWorkers.clear();
+
+        if (localBridge != null) {
+            localBridge.close();
+            localBridge = null;
+        }
 
         CefApp appToDispose = this.cefApp;
         this.cefClient = null;

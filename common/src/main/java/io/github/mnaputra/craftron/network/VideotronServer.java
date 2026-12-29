@@ -36,7 +36,12 @@ public final class VideotronServer {
     }
 
     public static void onPlayerJoin(ServerPlayer player) {
-        CraftronServices.PLATFORM.sendToPlayer(player, new SyncRulesPayload(CraftronServerConfig.get().navigation()));
+        CraftronServerConfig cfg = CraftronServerConfig.get();
+        CraftronServices.PLATFORM.sendToPlayer(player, new SyncRulesPayload(
+                cfg.navigation(),
+                cfg.stream().allowModeBStreaming(),
+                cfg.stream().allowModeBRemoteInput()
+        ));
     }
 
     // --- Requests ----------------------------------------------------------------------------------------------------
