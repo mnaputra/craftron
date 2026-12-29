@@ -9,14 +9,18 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Planned
+- **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
+
+---
+
+## [0.6.1] - 2026-12-29
+
 ### Fixed
 - **Mode B Viewer Video (`LocalStreamBridge`):** Reassemble fragmented RFC 6455 WebSocket continuation frames so Chromium's ~128 KiB-chunked decoded `I420` frames (480p/720p) are delivered intact instead of dropped.
 - **Mode B Decoder Startup Race (`ViewerStreamSurface` & `viewer.html`):** Wait until the viewer's WebSocket worker and `DecoderConfig` are ready before advancing `KeyframeGate`, force a keyframe on worker connect, and guard `VideoDecoder.decode` with `needKey` + auto-recovery so pre-keyframe delta frames can never crash the decoder.
 - **Mode B Host Audio Capture (`SpatialAudioScript` & `StreamAudioTapScript`):** Expose the pre-spatial `MediaElementAudioSourceNode` on `window.__craftronAudio` so host Opus audio capture works even when `SpatialAudioScript` initialized first, without leaking the host's distance attenuation/pan into viewers' audio.
 - **Mode B Server Config & Role Switch:** Reload `config/craftron-server.json` on server start (takes effect when reopening a LAN/singleplayer world without restarting the JVM), clear stale Mode A frames on role transitions, and add Mode B lifecycle logs for easier diagnosis.
-
-### Planned
-- **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 
 ---
 
@@ -227,7 +231,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/mnaputra/craftron/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mnaputra/craftron/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/mnaputra/craftron/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/mnaputra/craftron/compare/v0.5.0...v0.5.1
