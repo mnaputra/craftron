@@ -2,6 +2,7 @@ package io.github.mnaputra.craftron.fabric;
 
 import io.github.mnaputra.craftron.CraftronCommon;
 import io.github.mnaputra.craftron.CraftronConstants;
+import io.github.mnaputra.craftron.block.CurvedLedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlock;
 import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
@@ -33,24 +34,20 @@ public final class CraftronFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         Identifier panelId = CraftronConstants.id("led_panel");
+        Identifier curvedPanelId = CraftronConstants.id("curved_led_panel");
         Identifier remoteId = CraftronConstants.id("videotron_remote");
 
         LedPanelBlock ledPanelBlock = Registry.register(
-                BuiltInRegistries.BLOCK,
-                panelId,
-                new LedPanelBlock(BlockBehaviour.Properties.of()
-                        .setId(ResourceKey.create(Registries.BLOCK, panelId))
-                        .strength(2.0f, 6.0f)
-                        .sound(BlockSoundSets.METAL)
-                        .lightLevel(state -> 12))
-        );
+                BuiltInRegistries.BLOCK, panelId, new LedPanelBlock(panelProperties(panelId)));
+        CurvedLedPanelBlock curvedLedPanelBlock = Registry.register(
+                BuiltInRegistries.BLOCK, curvedPanelId, new CurvedLedPanelBlock(panelProperties(curvedPanelId)));
 
         BlockItem ledPanelItem = Registry.register(
+                BuiltInRegistries.ITEM, panelId, new BlockItem(ledPanelBlock, blockItemProperties(panelId)));
+        BlockItem curvedLedPanelItem = Registry.register(
                 BuiltInRegistries.ITEM,
-                panelId,
-                new BlockItem(ledPanelBlock, new Item.Properties()
-                        .setId(ResourceKey.create(Registries.ITEM, panelId))
-                        .useBlockDescriptionPrefix())
+                curvedPanelId,
+                new BlockItem(curvedLedPanelBlock, CurvedLedPanelBlock.describe(blockItemProperties(curvedPanelId)))
         );
 
         VideotronRemoteItem remoteItem = Registry.register(
@@ -64,7 +61,7 @@ public final class CraftronFabric implements ModInitializer {
         BlockEntityType<LedPanelBlockEntity> ledPanelBeType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 panelId,
-                FabricBlockEntityTypeBuilder.create(LedPanelBlockEntity::new, ledPanelBlock).build()
+                FabricBlockEntityTypeBuilder.create(LedPanelBlockEntity::new, ledPanelBlock, curvedLedPanelBlock).build()
         );
 
         Registry.register(
@@ -75,12 +72,14 @@ public final class CraftronFabric implements ModInitializer {
                         .icon(() -> new ItemStack(ledPanelItem))
                         .displayItems((params, output) -> {
                             output.accept(ledPanelItem);
+                            output.accept(curvedLedPanelItem);
                             output.accept(remoteItem);
                         })
                         .build()
         );
 
-        CraftronRegistry.bind(() -> ledPanelBlock, () -> ledPanelItem, () -> remoteItem, () -> ledPanelBeType);
+        CraftronRegistry.bind(() -> ledPanelBlock, () -> ledPanelItem, () -> curvedLedPanelBlock, () -> curvedLedPanelItem,
+                () -> remoteItem, () -> ledPanelBeType);
 
         CraftronNetwork.SERVERBOUND.forEach(CraftronFabric::registerServerbound);
         CraftronNetwork.CLIENTBOUND.forEach(CraftronFabric::registerClientbound);
@@ -88,6 +87,20 @@ public final class CraftronFabric implements ModInitializer {
                 VideotronServer.onPlayerJoin(handler.getPlayer()));
 
         CraftronCommon.init();
+    }
+
+    private static BlockBehaviour.Properties panelProperties(Identifier id) {
+        return BlockBehaviour.Properties.of()
+                .setId(ResourceKey.create(Registries.BLOCK, id))
+                .strength(2.0f, 6.0f)
+                .sound(BlockSoundSets.METAL)
+                .lightLevel(state -> 12);
+    }
+
+    private static Item.Properties blockItemProperties(Identifier id) {
+        return new Item.Properties()
+                .setId(ResourceKey.create(Registries.ITEM, id))
+                .useBlockDescriptionPrefix();
     }
 
     private static <T extends CustomPacketPayload> void registerServerbound(CraftronNetwork.Serverbound<T> payload) {

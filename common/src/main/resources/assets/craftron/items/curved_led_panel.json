@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "craftron:block/curved_led_panel_outer_curve"
+  }
+}
