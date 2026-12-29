@@ -9,11 +9,15 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
-### Added
-- Stream benchmark for Milestone 6 (`./gradlew :browser-core:streamBench`). It is a separate program for developers and not part of the mod.
-
 ### Planned
-- **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
+- **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after Windows Phase 6A verification).
+
+---
+
+## [0.5.2] - 2026-12-29
+
+### Added
+- Standalone stream benchmark for Milestone 6 Phase 6A (`./gradlew :browser-core:streamBench`, packaged via `streamBenchJar`). It is a separate developer/QA tool and is not bundled into the mod JARs.
 
 ### Fixed
 - Videos and sounds whose address redirects to another website (typically a CDN) no longer go silent for good. They now fade with distance like other media from foreign websites. The same goes for media in sandboxed iframes, and for media that gets its `crossorigin` attribute only after loading.
@@ -202,7 +206,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/mnaputra/craftron/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/mnaputra/craftron/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mnaputra/craftron/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mnaputra/craftron/compare/v0.4.1...v0.4.2

@@ -30,7 +30,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run tests & build all modules
-        run: ./gradlew check build --no-daemon
+        run: ./gradlew check build :browser-core:streamBenchJar --no-daemon
 
       - name: Collect release artifacts
         id: collect
@@ -38,6 +38,7 @@ jobs:
           mkdir -p dist
           cp fabric/build/libs/craftron-fabric-*.jar dist/
           cp neoforge/build/libs/craftron-neoforge-*.jar dist/
+          cp browser-core/build/stream-bench/craftron-stream-bench-*.jar dist/
           rm -f dist/*-sources.jar dist/*-javadoc.jar
           ls -lh dist/
           # Refs such as "1/merge" or "feat/x" contain slashes, which artifact names forbid

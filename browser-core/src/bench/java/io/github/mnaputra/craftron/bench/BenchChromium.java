@@ -58,6 +58,7 @@ final class BenchChromium implements AutoCloseable {
         settings.cache_path = this.profile.path().resolve("profile").toAbsolutePath().toString();
         settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_ERROR;
         builder.addJcefArgs(
+                "--no-first-run",
                 "--autoplay-policy=no-user-gesture-required",
                 "--disable-gpu-shader-disk-cache",
                 "--disable-background-timer-throttling",

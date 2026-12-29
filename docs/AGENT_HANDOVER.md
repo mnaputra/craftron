@@ -1,7 +1,7 @@
 # Craftron — Technical Handover & Multi-Agent Continuation Guide
 
 **Repository:** `https://github.com/mnaputra/craftron`  
-**Current Version:** `0.5.1+mc26.4.1` (SemVer 2.0.0)  
+**Current Version:** `0.5.2+mc26.4.1` (SemVer 2.0.0)  
 **Target Platform:** Minecraft: Java Edition `26.4.1` (Java 25, Deobfuscated) — **Fabric + NeoForge**  
 **QA Environment:** Windows 10/11 (x64), Java 25  
 **Lead Architect:** Antigravity (Google DeepMind)  
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Current Project State (As of `v0.5.1`)
+## 1. Current Project State (As of `v0.5.2`)
 
 ### Completed Milestones
 - **Milestone 1 (`v0.1.0`) — Foundation & Live Videotron MVP:**
@@ -40,11 +40,12 @@
   - Per-process Chromium profile claiming (`ProfileDirectory`, `craftron/browser-cache`, `browser-cache-2`, ...) in `v0.4.1` so multiple clients sharing one game folder all render live screens.
   - Unfocused (`unfocusedRenderFps`) & minimized window throttling + background `[Resources]` logging (`resourceLogSeconds`) & launcher `-Xmx` warning (`ResourceMonitor` / `ResourceLog`) in `v0.4.2`.
   - **QA:** Full M4 checklist (Sections 1–9) signed off by Naufal on `v0.4.2` ([`QA_CHECKLIST_M4.md`](QA_CHECKLIST_M4.md)).
-- **Milestone 5 (`v0.5.0`) & Patch (`v0.5.1`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
+- **Milestone 5 (`v0.5.0`) & Patches (`v0.5.1`, `v0.5.2`) — Curved & 90° Corner Wrap-Around Videotrons + Stability Fixes:**
   - `craftron:curved_led_panel` block with stair-like self-fitting shapes (outer sharp/round corners, inner corners, hollow curves, 45° diagonals, closed pillars), continuous strip topology (`CurvedMultiblockSolver` / `ColumnPath` / `PanelSegment`), multi-facet rendering, surface-distributed spatial audio, and multi-segment 3D raycast (`§3.14`).
   - Bundled fixes in `v0.5.0`: explicit JCEF native startup failure reporting & fast shutdown (PR #9), Linux/macOS scroll direction fix (`WheelRotation`, PR #10), and NeoForge `iconFile`/`bannerFile` metadata fix (PR #11).
   - Released in `v0.5.1`: resolution-change black-bar/letterbox repaint fix (`CraftronOsrBrowser.resizeViewport` + `VideotronClientManager`, PR #12).
-  - **QA:** Full M5 checklist (Sections 1–9) signed off by Naufal ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)).
+  - Released in `v0.5.2`: redirected non-CORS media audio probe (`SpatialAudioScript`, PR #13), closed rear casing notches behind diagonal/hollow curved screens (`ScreenPlacement.notches()` + `submitCasing`, PR #15), AWT EDT `CefApp.dispose()` exit-deadlock fix (`JcefBrowserEngine.disposeAfterPages`, PR #16), Linux `--no-first-run` EULA fix (PR #18), and standalone Phase 6A stream benchmark harness (`browser-core/src/bench`, PR #14).
+  - **QA:** M5 Sections 1–9 signed off; Sections 10–12 ([`QA_CHECKLIST_M5.md`](QA_CHECKLIST_M5.md)) and Phase 6A Windows benchmark ([`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)) ready for unified `v0.5.2` testing.
 
 ### Next Up
 - **Phase 6A Spike (No Release):** 720p whole-page `onPaint` → WebCodecs VP8 + WebAudio Opus benchmark on Windows & Linux (`spike/m6-encode-bench`). The Linux gate passed; the Windows run is pending ([`M6_PHASE_6A_REPORT.md`](M6_PHASE_6A_REPORT.md), [`QA_CHECKLIST_M6A.md`](QA_CHECKLIST_M6A.md)). Read §4 of the report before starting Phase 6B.
