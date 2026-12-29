@@ -145,7 +145,7 @@ public final class JcefBrowserEngine implements BrowserEngine {
 
                 CefApp app = builder.build();
                 CefClient client = app.createClient();
-                requireInitialized(CefApp.getState(), config.cacheDirectory());
+                requireInitialized(CefApp.getState(), profile.path());
                 client.addLifeSpanHandler(new LifeSpanHandler());
                 client.addDisplayHandler(new AddressHandler());
                 client.addRequestHandler(new NavigationHandler());
@@ -169,13 +169,13 @@ public final class JcefBrowserEngine implements BrowserEngine {
      * {@link CefApp#createClient()} blocks until the native start has finished, but returns a client even if it
      * failed. The only trace of the failure is the {@link CefApp} state.
      */
-    static void requireInitialized(CefApp.CefAppState state, Path cacheDirectory) throws CefInitializationException {
+    static void requireInitialized(CefApp.CefAppState state, Path profilePath) throws CefInitializationException {
         if (state == CefApp.CefAppState.INITIALIZED) {
             return;
         }
-        LOGGER.error("Chromium did not start (CEF state {}). Another running game may be using the same browser cache "
-                + "({}), or this system lacks a display or libraries Chromium needs. Chromium writes the exact reason "
-                + "to the console or its own debug log.", state, cacheDirectory);
+        LOGGER.error("Chromium did not start (CEF state {}). This system may lack a display or libraries Chromium needs, "
+                + "or another process may be using the browser profile {}. Chromium writes the exact reason to the "
+                + "console or its own debug log.", state, profilePath);
         throw new CefInitializationException("Chromium failed to start, see the game log");
     }
 

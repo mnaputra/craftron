@@ -13,18 +13,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JcefBrowserEngineTest {
-    private static final Path CACHE = Path.of("browser-cache");
+    private static final Path PROFILE = Path.of("browser-cache");
 
     @Test
     void acceptsAnInitializedChromium() {
-        assertDoesNotThrow(() -> JcefBrowserEngine.requireInitialized(CefAppState.INITIALIZED, CACHE));
+        assertDoesNotThrow(() -> JcefBrowserEngine.requireInitialized(CefAppState.INITIALIZED, PROFILE));
     }
 
     @ParameterizedTest
     @EnumSource(value = CefAppState.class, mode = EnumSource.Mode.EXCLUDE, names = "INITIALIZED")
     void rejectsEveryOtherStateWithAMessage(CefAppState state) {
         CefInitializationException failure = assertThrows(CefInitializationException.class,
-                () -> JcefBrowserEngine.requireInitialized(state, CACHE));
+                () -> JcefBrowserEngine.requireInitialized(state, PROFILE));
 
         assertFalse(failure.getMessage().isBlank());
     }
