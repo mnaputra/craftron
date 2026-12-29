@@ -68,7 +68,7 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **M2: Interaction & Remote** | `0.2.1` | Done | Direct GPU upload with dirty rects, anti-cull bounds, brightness LUT, fine LED grid, raycast click/scroll, Keyboard Mode, Remote item |
 | **M3: Spatial Audio & Budget** | `0.3.1` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget, pause-menu suspend & double-buffered pixels |
 | **M4: Multiplayer & Redstone** | `0.4.2` | Released | 2-way URL/playback/scroll sync (Mode A), ad isolation, SSRF & domain rules, permissions, Redstone, 1–15 presets, multi-instance profile lock & unfocused FPS/resource diagnostics |
-| **M5: Curved & Corner Screens** | `0.5.0` | Released | Self-fitting curved panel for round/sharp outer corners, inner corners, curves & pillars with one continuous page, accurate hover/click/scroll |
+| **M5: Curved & Corner Screens** | `0.5.1` | Released | Self-fitting curved panel for round/sharp outer corners, inner corners, curves & pillars with one continuous page, accurate hover/click/scroll & crisp resize |
 | **M6: Host Streaming (Mode B)** | `0.6.0` | Planned | Optional single-browser VP8/Opus host-relay streaming over a dedicated port (follows standalone spike) |
 
 ---
@@ -158,7 +158,7 @@ Craftron follows [Semantic Versioning 2.0.0](https://semver.org/) and [Keep a Ch
 - `develop` is the active integration branch
 - `feat/*` and `fix/*` target `develop` via PRs
 
-More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M3.md](docs/QA_CHECKLIST_M3.md)
+More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md)
 
 ---
 

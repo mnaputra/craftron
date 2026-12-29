@@ -14,6 +14,13 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ---
 
+## [0.5.1] - 2026-12-29
+
+### Fixed
+- Changing the resolution of a screen no longer leaves black bars around a page that does not move, which was most noticeable in a game window without focus. Chromium sometimes painted the new layout into a last frame of the old size; a proper frame is now requested.
+
+---
+
 ## [0.5.0] - 2026-12-29
 
 ### Added (Milestone 5 — Curved & Corner Screens)
@@ -186,7 +193,8 @@ Worlds from `0.4.x` open unchanged: two flat panels still only join in a straigh
   - Right-click any LED Panel in a Videotron to open the control screen and set the target URL, resolution preset, and On/Off power state.
   - Synchronizes configuration updates between client and server via vanilla `CustomPacketPayload` networking.
 
-[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/mnaputra/craftron/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/mnaputra/craftron/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mnaputra/craftron/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mnaputra/craftron/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mnaputra/craftron/compare/v0.4.0...v0.4.1
