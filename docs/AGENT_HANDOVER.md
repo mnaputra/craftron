@@ -187,6 +187,7 @@ craftron/
    - Packet limits on MC's TCP channel are 32 KB (C2S) and 1 MB (S2C) — never send raw video streams on MC's main TCP connection.
    - `UrlSanitizer` only normalizes and permits private addresses. Always run `NavigationRules.check` before showing a URL that a player or a stored preset supplies.
    - Chromium allows one process per `root_cache_path`. A second process reports `READY` but never opens a page, so always take the path from `ProfileDirectory.claim`.
+   - After `wasResized`, the last frame of a page that does not move can keep the old size, with the new layout letterboxed into it. `VideotronClientManager` therefore repeats `BrowserSurface.resize` periodically, which asks for a repaint until the frame has the right size.
 13. **Shared Screens (Mode A) Invariants:**
    - Every client reports only outcomes that follow an input of its own player (`DisplaySync.onPlayerAction/onPlayerWheel`), or its own playback while it is the leader. Reporting anything else makes clients answer each other's redirects, autoplay, and ads forever.
    - Exactly one client at a time leads playback (heartbeat every 2 s, replaced after 5 s of silence). It yields while it shows an ad or is paused by the pause menu.
@@ -226,7 +227,7 @@ craftron/
 3. **Unit Tests Required:**
    - Pure-math `SpatialAudioCalculator` + JUnit 5 tests verifying distance falloff, mute outside range, and left/center/right stereo pan sign across player yaw angles.
 
-### Milestone 4 (`v0.4.0`) — Mode A Multiplayer Sync, Permissions & Redstone Control (Released — QA Pending)
+### Milestone 4 (`v0.4.0`) — Mode A Multiplayer Sync, Permissions & Redstone Control (Released — QA Signed Off)
 **Target Branch:** `feat/m4-multiplayer-redstone` (merged into `develop` via PR #5, tagged `v0.4.0`)
 
 1. **Mode A: Outcome-Based 2-Way Shared Browser Sync (NO Raw Click / Keystroke Relay):**
