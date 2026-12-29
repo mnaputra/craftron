@@ -62,6 +62,26 @@ public interface BrowserSurface extends AutoCloseable {
 
     String currentUrl();
 
+    /**
+     * Latest known address, main media and scroll position. The scripts reporting them are installed by
+     * {@link #observePage()}.
+     */
+    PageState pageState();
+
+    /**
+     * Keeps the page reporting its media and scroll position. Call it periodically so new documents are covered.
+     */
+    void observePage();
+
+    /**
+     * Makes the main media of the page play or pause, unless it is showing an advertisement.
+     *
+     * @param timeSeconds position to seek to, or a negative value to stay where it is
+     */
+    void applyMedia(boolean playing, double timeSeconds, double rate);
+
+    void scrollTo(int x, int y);
+
     boolean isLoading();
 
     boolean isClosed();

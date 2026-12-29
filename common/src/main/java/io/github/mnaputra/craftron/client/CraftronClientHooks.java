@@ -1,5 +1,9 @@
 package io.github.mnaputra.craftron.client;
 
+import io.github.mnaputra.craftron.network.SyncPagePayload;
+import io.github.mnaputra.craftron.network.SyncPlaybackPayload;
+import io.github.mnaputra.craftron.network.SyncRulesPayload;
+import io.github.mnaputra.craftron.network.SyncScrollPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
@@ -15,7 +19,48 @@ public final class CraftronClientHooks {
     private static volatile Consumer<BlockPos> openKeyboardScreenHandler = pos -> {};
     private static volatile BiConsumer<BlockPos, Vec3> clickSurfaceHandler = (pos, hitLoc) -> {};
 
+    private static volatile SyncReceiver syncReceiver = null;
+
     private CraftronClientHooks() {}
+
+    /** Handles what the server says about shared screens. */
+    public interface SyncReceiver {
+        void onPage(SyncPagePayload payload);
+
+        void onPlayback(SyncPlaybackPayload payload);
+
+        void onScroll(SyncScrollPayload payload);
+
+        void onRules(SyncRulesPayload payload);
+    }
+
+    public static void registerSyncReceiver(SyncReceiver receiver) {
+        syncReceiver = receiver;
+    }
+
+    public static void receive(SyncPagePayload payload) {
+        if (syncReceiver != null) {
+            syncReceiver.onPage(payload);
+        }
+    }
+
+    public static void receive(SyncPlaybackPayload payload) {
+        if (syncReceiver != null) {
+            syncReceiver.onPlayback(payload);
+        }
+    }
+
+    public static void receive(SyncScrollPayload payload) {
+        if (syncReceiver != null) {
+            syncReceiver.onScroll(payload);
+        }
+    }
+
+    public static void receive(SyncRulesPayload payload) {
+        if (syncReceiver != null) {
+            syncReceiver.onRules(payload);
+        }
+    }
 
     public static void registerHandlers(
             Consumer<BlockPos> openControl,
