@@ -176,7 +176,9 @@ craftron/
    - Block sounds use `BlockSoundSets.METAL` (`net.minecraft.world.level.block.sounds.BlockSoundSets`).
    - BlockEntityRenderers register into `BuiltInClientRegistries.BLOCK_ENTITY_RENDERER` (Fabric) / `DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, MOD_ID)` (NeoForge).
 8. **WebAudio Capture Is Irreversible (`SpatialAudioScript`):**
-   - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:`, same-origin, or `crossorigin` media; scale `el.volume` for everything else.
+   - `createMediaElementSource` on a cross-origin stream without CORS outputs permanent silence for that element. Only capture `blob:`/`data:` media and media that passes the `captureStream()` probe; scale `el.volume` for everything else.
+   - Never decide by address: `currentSrc` keeps the original URL after a redirect, so a same-origin URL may play media of another origin (typically a CDN). `captureStream()` throws `SecurityError` for exactly the media Web Audio would silence, but only once the element has data (`readyState >= 1`); before that it succeeds for everything.
+   - The probe has side effects to contain: Chromium adds live tracks to the returned stream whenever the element loads something else (stop them in `onaddtrack`), and stopping them cuts off a stream the page has taken from the same element (such elements are not probed).
 9. **Native Browser Creation Is Asynchronous:**
    - JCEF silently drops calls such as `setWindowlessFrameRate` until the native browser exists (`CraftronOsrBrowser.isNativeReady()`), so `tickSessions()` re-applies pause, FPS, and audio on every pass.
 10. **Closing & Focusing Native Browsers (`CraftronOsrBrowser`):**

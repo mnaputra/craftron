@@ -12,6 +12,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 ### Planned
 - **Milestone 6 (`0.6.0`):** Optional Mode B single-browser VP8/Opus host-relay streaming over a dedicated port (after standalone CPU/latency spike).
 
+### Fixed
+- Videos and sounds whose address redirects to another website (typically a CDN) no longer go silent for good. They now fade with distance like other media from foreign websites. The same goes for media in sandboxed iframes, and for media that gets its `crossorigin` attribute only after loading.
+
 ---
 
 ## [0.5.1] - 2026-12-29
