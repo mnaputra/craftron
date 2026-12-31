@@ -132,4 +132,39 @@ class MediaHttpServerTest {
             assertEquals(403, res.statusCode());
         }
     }
+
+    @Test
+    void servesServerClockAndSignageVideoPlayer() throws Exception {
+        ServerMediaStore store = new ServerMediaStore(tempDir, 1024, 4096);
+        try (MediaHttpServer server = new MediaHttpServer(store, 0, "")) {
+            server.start();
+            String base = "http://127.0.0.1:" + server.boundPort();
+            HttpClient client = HttpClient.newHttpClient();
+
+            long before = System.currentTimeMillis();
+            var clock = client.send(HttpRequest.newBuilder(URI.create(base + "/media/clock")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            long after = System.currentTimeMillis();
+            assertEquals(200, clock.statusCode());
+            assertEquals("no-store", clock.headers().firstValue("Cache-Control").orElse(""));
+            assertTrue(clock.body().contains("\"serverTimeMs\":"));
+            long serverTimeMs = Long.parseLong(clock.body().replaceAll("[^0-9]", ""));
+            assertTrue(serverTimeMs >= before - 1000L && serverTimeMs <= after + 1000L);
+
+            var player = client.send(HttpRequest.newBuilder(URI.create(base + "/player/signage-video.html")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, player.statusCode());
+            assertTrue(player.headers().firstValue("Content-Type").orElse("").contains("text/html"));
+            assertTrue(player.body().contains("<video"));
+            assertTrue(player.body().contains("/media/clock"));
+            assertTrue(player.body().contains("UNSUPPORTED CODEC"));
+
+            var unknown = client.send(HttpRequest.newBuilder(URI.create(base + "/player/unknown.html")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(404, unknown.statusCode());
+
+            assertEquals("http://127.0.0.1:25576/player/signage-video.html?id=melaedit",
+                    MediaHttpServer.signageVideoPlayerUrl("http://127.0.0.1:25576/", "melaedit"));
+        }
+    }
 }

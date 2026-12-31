@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Craftron Signage Video</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #0E1117;
+    color: #F0F4F8;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    background: #0E1117;
+  }
+  #status {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
+    background: #0E1117;
+    text-align: center;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  #status.visible {
+    display: flex;
+  }
+  .badge {
+    background: #1F6FEB;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 12px;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+  }
+  .title {
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #94A3B8;
+  }
+</style>
+</head>
+<body>
+<video id="v" autoplay loop playsinline preload="auto" crossorigin="anonymous"></video>
+<div id="status">
+  <div class="badge" id="badge">SIGNAGE</div>
+  <div class="title" id="title"></div>
+  <div class="subtitle" id="subtitle"></div>
+</div>
+<script>
+(() => {
+  const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+  const SYNC_INTERVAL_MS = 2000;
+  const CALIBRATE_INTERVAL_MS = 60000;
+  const SEEK_THRESHOLD_SEC = 0.6;
+  const NUDGE_THRESHOLD_SEC = 0.08;
+
+  const video = document.getElementById('v');
+  const statusEl = document.getElementById('status');
+  const badgeEl = document.getElementById('badge');
+  const titleEl = document.getElementById('title');
+  const subtitleEl = document.getElementById('subtitle');
+
+  let clockOffsetMs = 0;
+  let clockCalibrated = false;
+
+  function showStatus(badge, title, subtitle) {
+    badgeEl.textContent = badge;
+    titleEl.textContent = title;
+    subtitleEl.textContent = subtitle || '';
+    statusEl.classList.add('visible');
+  }
+
+  function hideStatus() {
+    statusEl.classList.remove('visible');
+  }
+
+  const params = new URLSearchParams(location.search);
+  const mediaId = (params.get('id') || '').trim().toLowerCase();
+  if (!ID_PATTERN.test(mediaId)) {
+    showStatus('INVALID ID', 'Invalid signage video ID', 'Expected /player/signage-video.html?id=<mediaId>');
+    return;
+  }
+
+  async function calibrateClock() {
+    let bestRtt = Infinity;
+    let bestOffset = clockOffsetMs;
+    let anyOk = false;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const t0 = Date.now();
+        const res = await fetch('/media/clock', { cache: 'no-store' });
+        const t1 = Date.now();
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (typeof data.serverTimeMs !== 'number' || !Number.isFinite(data.serverTimeMs)) continue;
+        const rtt = Math.max(0, t1 - t0);
+        if (rtt < bestRtt) {
+          bestRtt = rtt;
+          bestOffset = data.serverTimeMs - (t0 + t1) / 2;
+          anyOk = true;
+        }
+      } catch (_) {
+        // Keep previous offset on transient failure
+      }
+    }
+    if (anyOk) {
+      clockOffsetMs = bestOffset;
+      clockCalibrated = true;
+    }
+  }
+
+  function targetPositionSec(duration) {
+    const serverNowSec = (Date.now() + clockOffsetMs) / 1000;
+    return ((serverNowSec % duration) + duration) % duration;
+  }
+
+  function signedWrappedDrift(current, target, duration) {
+    let drift = target - current;
+    const half = duration / 2;
+    if (drift > half) drift -= duration;
+    if (drift < -half) drift += duration;
+    return drift;
+  }
+
+  function syncNow(forceSeek) {
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const target = targetPositionSec(duration);
+    if (forceSeek) {
+      video.playbackRate = 1.0;
+      video.currentTime = target;
+      return;
+    }
+    if (video.paused || video.readyState < 2) return;
+    const drift = signedWrappedDrift(video.currentTime, target, duration);
+    const absDrift = Math.abs(drift);
+    if (absDrift > SEEK_THRESHOLD_SEC) {
+      video.playbackRate = 1.0;
+      video.currentTime = target;
+    } else if (absDrift > NUDGE_THRESHOLD_SEC) {
+      const rate = 1.0 + drift * 0.12;
+      video.playbackRate = Math.max(0.96, Math.min(1.04, rate));
+    } else if (video.playbackRate !== 1.0) {
+      video.playbackRate = 1.0;
+    }
+  }
+
+  video.addEventListener('loadedmetadata', () => {
+    hideStatus();
+    syncNow(true);
+    video.play().catch(() => {});
+  });
+
+  video.addEventListener('canplay', () => {
+    hideStatus();
+  });
+
+  video.addEventListener('error', () => {
+    const err = video.error;
+    const code = err ? err.code : 0;
+    if (code === 4 || code === 3) {
+      showStatus('UNSUPPORTED CODEC',
+        'Cannot decode video: ' + mediaId,
+        'JCEF Chromium supports WebM (VP8/VP9/AV1 + Opus) or MP4 (VP9/AV1 + Opus), not H.264/AAC.');
+    } else if (code === 2) {
+      showStatus('NETWORK ERROR',
+        'Network error loading: ' + mediaId,
+        'Check server mediaHttpPort reachability.');
+    } else {
+      showStatus('ERROR',
+        'Failed to play video: ' + mediaId,
+        'MediaError code ' + (err ? err.code : 'unknown'));
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && video.readyState >= 1) {
+      syncNow(true);
+    }
+  });
+
+  (async () => {
+    await calibrateClock();
+    video.src = '/media/' + encodeURIComponent(mediaId);
+    video.load();
+    if (clockCalibrated && video.readyState >= 1) {
+      syncNow(true);
+    }
+    setInterval(() => syncNow(false), SYNC_INTERVAL_MS);
+    setInterval(() => { calibrateClock().catch(() => {}); }, CALIBRATE_INTERVAL_MS);
+  })();
+})();
+</script>
+</body>
+</html>

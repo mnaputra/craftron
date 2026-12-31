@@ -3,6 +3,7 @@ package io.github.mnaputra.craftron.client;
 import io.github.mnaputra.craftron.CraftronConstants;
 import io.github.mnaputra.craftron.browser.BrowserFrameBuffer;
 import io.github.mnaputra.craftron.browser.media.MediaAsset;
+import io.github.mnaputra.craftron.browser.media.MediaHttpServer;
 import io.github.mnaputra.craftron.browser.media.MediaType;
 import io.github.mnaputra.craftron.browser.media.NativeImageDecoder;
 import io.github.mnaputra.craftron.browser.media.SignageUri;
@@ -43,6 +44,7 @@ final class SignagePlayback {
     private boolean lastEnabled = true;
 
     private volatile NativeImageDecoder.DecodedImage decoded;
+    private volatile String resolvedVideoUrl;
     private volatile int frameIndex = 0;
     private volatile long lastFrameSwitchMs = 0L;
     private volatile int[] lastCardPixels;
@@ -51,6 +53,10 @@ final class SignagePlayback {
 
     BrowserFrameBuffer frameBuffer() {
         return frameBuffer;
+    }
+
+    String resolvedVideoUrl() {
+        return resolvedVideoUrl;
     }
 
     static void invalidateManifest(String baseUrl) {
@@ -77,6 +83,7 @@ final class SignagePlayback {
             if (lastEnabled || frameBuffer.generation() == 0L) {
                 lastEnabled = false;
                 decoded = null;
+                resolvedVideoUrl = null;
                 requestGen.incrementAndGet();
                 loadedKey = null;
                 paintCard(CARD_WIDTH, CARD_HEIGHT, "SIGNAGE",
@@ -125,6 +132,7 @@ final class SignagePlayback {
     void reset() {
         requestGen.incrementAndGet();
         decoded = null;
+        resolvedVideoUrl = null;
         lastCardPixels = null;
         loadedKey = null;
         appliedReloadNonce = -1;
@@ -156,6 +164,7 @@ final class SignagePlayback {
                 }
                 if (asset == null) {
                     decoded = null;
+                    resolvedVideoUrl = null;
                     paintCard(CARD_WIDTH, CARD_HEIGHT, "NOT FOUND",
                             "Media not found: " + mediaId,
                             "Place file in server craftron-media/");
@@ -165,19 +174,22 @@ final class SignagePlayback {
                 MediaType mediaType = MediaType.fromMimeType(asset.mimeType()).orElse(null);
                 if (mediaType != null && mediaType.isVideo()) {
                     decoded = null;
-                    paintCard(CARD_WIDTH, CARD_HEIGHT, "VIDEO (7A.4)",
-                            "Video signage: " + mediaId,
-                            "Native video playback arrives in Phase 7A.4");
+                    resolvedVideoUrl = MediaHttpServer.signageVideoPlayerUrl(baseUrl, mediaId);
+                    paintCard(CARD_WIDTH, CARD_HEIGHT, "SIGNAGE VIDEO",
+                            "Starting video: " + mediaId,
+                            "Syncing to server clock...");
                     return;
                 }
                 if (mediaType == null) {
                     decoded = null;
+                    resolvedVideoUrl = null;
                     paintCard(CARD_WIDTH, CARD_HEIGHT, "UNSUPPORTED",
                             "Unsupported media: " + mediaId,
                             asset.mimeType());
                     return;
                 }
 
+                resolvedVideoUrl = null;
                 Path cachedFile = ClientMediaManager.getInstance()
                         .ensureCached(baseUrl, asset, maxFileBytes)
                         .join();
@@ -201,6 +213,7 @@ final class SignagePlayback {
                 String msg = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
                 CraftronConstants.LOGGER.warn("Failed to load signage media '{}' from {}: {}", mediaId, baseUrl, msg);
                 decoded = null;
+                resolvedVideoUrl = null;
                 paintCard(CARD_WIDTH, CARD_HEIGHT, "ERROR",
                         "Failed to load: " + mediaId,
                         msg);

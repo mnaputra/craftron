@@ -288,6 +288,9 @@ public final class VideotronClientManager {
         if (!scheme.equals("http") && !scheme.equals("https")) {
             return true;
         }
+        if (isOwnMediaServerUrl(url)) {
+            return true;
+        }
         NavigationRules rules = navigationRules;
         NavigationRules.Verdict verdict = mainFrame ? rules.check(url) : rules.checkEmbedded(url);
         if (verdict == NavigationRules.Verdict.ALLOWED) {
@@ -299,6 +302,18 @@ public final class VideotronClientManager {
             showHint(Component.translatable(verdict.translationKey(), host == null ? "" : host));
         }
         return false;
+    }
+
+    private boolean isOwnMediaServerUrl(String url) {
+        if (!enableMediaSignage || url == null || url.isBlank()) {
+            return false;
+        }
+        String base = resolveMediaBaseUrl();
+        if (base == null || base.isBlank()) {
+            return false;
+        }
+        String prefix = base + "/";
+        return url.regionMatches(true, 0, prefix, 0, prefix.length()) || url.equalsIgnoreCase(base);
     }
 
     private static void showHint(Component hint) {
@@ -399,11 +414,11 @@ public final class VideotronClientManager {
 
     public Identifier prepareDisplayTexture(LedPanelBlockEntity controller) {
         String url = controller.getUrl();
-        if (!SignageUri.isSignageUri(url)) {
-            ensureEngineStarted();
-        }
         BlockPos pos = controller.getBlockPos();
         DisplaySession session = sessions.computeIfAbsent(pos.immutable(), DisplaySession::new);
+        if (session.needsBrowser(url)) {
+            ensureEngineStarted();
+        }
         boolean gamePaused = isGamePaused();
         session.syncAndUpload(
                 engine,
@@ -458,9 +473,9 @@ public final class VideotronClientManager {
             if (cameraReady) {
                 ScreenPlacement placement = panel.placement();
                 double distance = placement.distanceTo(eye.x, eye.y, eye.z);
-                boolean isSignage = SignageUri.isSignageUri(panel.getUrl());
-                views.add(new ScreenView(session, panel, placement, distance, isSignage));
-                if (!isSignage) {
+                boolean needsBrowser = session.needsBrowser(panel.getUrl());
+                views.add(new ScreenView(session, panel, placement, distance, needsBrowser));
+                if (needsBrowser) {
                     candidates.add(new BrowserBudget.Candidate<>(pos, distance, panel.isPowered(), session.surface != null));
                 }
             }
@@ -469,10 +484,10 @@ public final class VideotronClientManager {
         Set<BlockPos> live = BrowserBudget.selectLive(candidates, config().maxActiveBrowsers());
         // Release instances before granting new ones so the budget is never exceeded
         for (ScreenView view : views) {
-            view.session.setLive(!view.isSignage && live.contains(view.session.pos));
+            view.session.setLive(view.needsBrowser && live.contains(view.session.pos));
         }
         for (ScreenView view : views) {
-            if (!view.isSignage) {
+            if (view.needsBrowser) {
                 view.session.updateActivity(view, camera, config(), gamePaused);
             }
         }
@@ -505,7 +520,7 @@ public final class VideotronClientManager {
             LedPanelBlockEntity panel,
             ScreenPlacement placement,
             double distance,
-            boolean isSignage
+            boolean needsBrowser
     ) {}
 
     public void clearAllDisplays() {
@@ -541,7 +556,8 @@ public final class VideotronClientManager {
     private enum SurfaceRole {
         MODE_A,
         MODE_B_HOST,
-        MODE_B_VIEWER
+        MODE_B_VIEWER,
+        SIGNAGE_VIDEO
     }
 
     private static final class DisplaySession implements AutoCloseable, DisplaySync.Server {
@@ -552,6 +568,7 @@ public final class VideotronClientManager {
         private BrowserSurface surface;
         private HostStreamHandle hostStream;
         private SignagePlayback signagePlayback;
+        private String activeSignageVideoUrl;
         private SurfaceRole activeRole = SurfaceRole.MODE_A;
         private int activeEpoch = -1;
         private int localFallbackEpoch = -1;
@@ -644,19 +661,31 @@ public final class VideotronClientManager {
             }
         }
 
+        String activeSignageVideoUrl() {
+            return signagePlayback != null ? signagePlayback.resolvedVideoUrl() : null;
+        }
+
+        boolean needsBrowser(String panelUrl) {
+            return !SignageUri.isSignageUri(panelUrl) || activeSignageVideoUrl() != null;
+        }
+
         void updateActivity(ScreenView view, Camera camera, CraftronClientConfig config, boolean gamePaused) {
             VideotronClientManager manager = VideotronClientManager.getInstance();
-            if (manager.allowModeBStreaming() && !streamStateRequested) {
-                streamStateRequested = true;
-                CraftronServices.PLATFORM.sendToServer(
-                        new StreamActionPayload(pos, StreamActionPayload.Action.REQUEST_STATE, 0));
+            if (activeRole != SurfaceRole.SIGNAGE_VIDEO) {
+                if (manager.allowModeBStreaming() && !streamStateRequested) {
+                    streamStateRequested = true;
+                    CraftronServices.PLATFORM.sendToServer(
+                            new StreamActionPayload(pos, StreamActionPayload.Action.REQUEST_STATE, 0));
+                }
             }
             SyncStreamSessionPayload stream = manager.streamSession(pos);
-            SurfaceRole wantedRole = desiredRole(stream);
-            int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
-            if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
-                closeSurface();
-                showingLiveFrame = false;
+            if (activeRole != SurfaceRole.SIGNAGE_VIDEO) {
+                SurfaceRole wantedRole = desiredRole(stream);
+                int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
+                if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
+                    closeSurface();
+                    showingLiveFrame = false;
+                }
             }
 
             long now = System.currentTimeMillis();
@@ -715,6 +744,15 @@ public final class VideotronClientManager {
                 if (activity.mediaPaused()) {
                     return;
                 }
+            } else if (activeRole == SurfaceRole.SIGNAGE_VIDEO) {
+                VideotronResolution resolution = view.panel.getResolution();
+                surface.resize(resolution.width(), resolution.height());
+                surface.setFrameRate(activity.fps());
+                surface.setPaused(activity.repaintPaused());
+                surface.setMediaPaused(activity.mediaPaused());
+                if (activity.mediaPaused()) {
+                    return;
+                }
             } else {
                 // MODE_B_VIEWER
                 surface.setMediaPaused(activity.mediaPaused());
@@ -742,9 +780,6 @@ public final class VideotronClientManager {
             VideotronClientManager manager = VideotronClientManager.getInstance();
             Optional<SignageUri> signageOpt = SignageUri.parse(sharedUrl);
             if (signageOpt.isPresent()) {
-                if (surface != null) {
-                    closeSurface();
-                }
                 if (powered) {
                     if (signagePlayback == null) {
                         signagePlayback = new SignagePlayback();
@@ -758,9 +793,72 @@ public final class VideotronClientManager {
                             manager.resolveMediaBaseUrl(),
                             manager.maxMediaFileMb * 1024L * 1024L
                     );
+                    String videoUrl = signagePlayback.resolvedVideoUrl();
+                    if (videoUrl != null) {
+                        manager.ensureEngineStarted();
+                        if (surface != null && (activeRole != SurfaceRole.SIGNAGE_VIDEO
+                                || !videoUrl.equals(activeSignageVideoUrl))) {
+                            closeSurface();
+                            showingLiveFrame = false;
+                        }
+                        if (live && engine.status() == BrowserStatus.READY) {
+                            if (surface == null || surface.isClosed()) {
+                                try {
+                                    CraftronConstants.LOGGER.info("Opening signage video player at {}: {}",
+                                            pos.toShortString(), videoUrl);
+                                    surface = engine.createSurface(videoUrl, resolution.width(), resolution.height());
+                                    sync = null;
+                                    activeRole = SurfaceRole.SIGNAGE_VIDEO;
+                                    activeEpoch = -1;
+                                    activeSignageVideoUrl = videoUrl;
+                                    surface.setColorAdjust(brightness.brightness(), brightness.contrast());
+                                    appliedBrightness = brightness;
+                                    appliedReloadNonce = reloadNonce;
+                                    lastUploadedGen = -1L;
+                                } catch (Throwable t) {
+                                    CraftronConstants.LOGGER.error("Failed to open signage video at {}", pos, t);
+                                }
+                            } else {
+                                if (brightness != appliedBrightness) {
+                                    surface.setColorAdjust(brightness.brightness(), brightness.contrast());
+                                    appliedBrightness = brightness;
+                                }
+                                if (reloadNonce != appliedReloadNonce) {
+                                    surface.reload();
+                                    appliedReloadNonce = reloadNonce;
+                                }
+                            }
+                        }
+                        boolean hasVideoFrame = surface != null && !surface.isClosed()
+                                && surface.frameBuffer().generation() > 0L;
+                        BrowserFrameBuffer sourceBuffer = hasVideoFrame
+                                ? surface.frameBuffer()
+                                : signagePlayback.frameBuffer();
+                        long gen = sourceBuffer.generation();
+                        boolean sourceChanged = (textureResources == null)
+                                || !showingSignage
+                                || (hasVideoFrame != showingLiveFrame);
+                        long minInterval = hasVideoFrame ? activity.uploadIntervalMs() : 16L;
+                        if (sourceChanged || (gen != lastUploadedGen && now - lastUploadTimeMs >= minInterval)) {
+                            long uploadedGen = sourceBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
+                            boolean uploaded = uploadedGen != BrowserFrameBuffer.NOT_UPLOADED
+                                    && (sourceChanged || uploadedGen != lastUploadedGen);
+                            if (uploaded) {
+                                lastUploadedGen = uploadedGen;
+                                lastUploadTimeMs = now;
+                                uploads++;
+                                showingSignage = true;
+                                showingLiveFrame = hasVideoFrame;
+                            }
+                        }
+                        return;
+                    }
+                    if (surface != null) {
+                        closeSurface();
+                    }
                     BrowserFrameBuffer signageBuffer = signagePlayback.frameBuffer();
                     long gen = signageBuffer.generation();
-                    boolean sourceChanged = (textureResources == null) || !showingSignage;
+                    boolean sourceChanged = (textureResources == null) || !showingSignage || showingLiveFrame;
                     if (sourceChanged || (gen != lastUploadedGen && now - lastUploadTimeMs >= 16L)) {
                         long uploadedGen = signageBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
                         boolean uploaded = uploadedGen != BrowserFrameBuffer.NOT_UPLOADED
@@ -774,6 +872,9 @@ public final class VideotronClientManager {
                         }
                     }
                     return;
+                }
+                if (surface != null) {
+                    closeSurface();
                 }
                 if (signagePlayback != null) {
                     signagePlayback.reset();
@@ -1085,6 +1186,7 @@ public final class VideotronClientManager {
             }
             activeRole = SurfaceRole.MODE_A;
             activeEpoch = -1;
+            activeSignageVideoUrl = null;
         }
 
         @Override
