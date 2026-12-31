@@ -18,6 +18,7 @@ import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.PrivateNetworks;
 import io.github.mnaputra.craftron.browser.TestPatternRenderer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
+import io.github.mnaputra.craftron.browser.media.MediaHttpServer;
 import io.github.mnaputra.craftron.browser.media.SignageUri;
 import io.github.mnaputra.craftron.browser.stream.HostStreamHandle;
 import io.github.mnaputra.craftron.browser.stream.RemoteInputSink;
@@ -111,6 +112,7 @@ public final class VideotronClientManager {
     private volatile int mediaHttpPort = CraftronServerConfig.MediaConfig.DEFAULT_HTTP_PORT;
     private volatile String mediaPublicBaseUrl = CraftronServerConfig.MediaConfig.DEFAULTS.mediaPublicBaseUrl();
     private volatile int maxMediaFileMb = CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB;
+    private volatile boolean enableCinemaPlayer = CraftronServerConfig.MediaConfig.DEFAULTS.enableCinemaPlayer();
     private volatile long lastActorHintMs = 0L;
 
     private VideotronClientManager() {
@@ -143,10 +145,16 @@ public final class VideotronClientManager {
     }
 
     public void setMediaCapabilities(boolean enable, int port, String publicBaseUrl, int maxFileMb) {
+        setMediaCapabilities(enable, port, publicBaseUrl, maxFileMb,
+                CraftronServerConfig.MediaConfig.DEFAULTS.enableCinemaPlayer());
+    }
+
+    public void setMediaCapabilities(boolean enable, int port, String publicBaseUrl, int maxFileMb, boolean enableCinema) {
         this.enableMediaSignage = enable;
         this.mediaHttpPort = Math.clamp(port, 1024, 65535);
         this.mediaPublicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
         this.maxMediaFileMb = Math.clamp(maxFileMb, 1, 512);
+        this.enableCinemaPlayer = enableCinema;
     }
 
     public void resetMediaCapabilities() {
@@ -154,7 +162,8 @@ public final class VideotronClientManager {
                 CraftronServerConfig.MediaConfig.DEFAULTS.enableMediaSignage(),
                 CraftronServerConfig.MediaConfig.DEFAULT_HTTP_PORT,
                 CraftronServerConfig.MediaConfig.DEFAULTS.mediaPublicBaseUrl(),
-                CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB
+                CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB,
+                CraftronServerConfig.MediaConfig.DEFAULTS.enableCinemaPlayer()
         );
     }
 
@@ -305,7 +314,7 @@ public final class VideotronClientManager {
     }
 
     private boolean isOwnMediaServerUrl(String url) {
-        if (!enableMediaSignage || url == null || url.isBlank()) {
+        if ((!enableMediaSignage && !enableCinemaPlayer) || url == null || url.isBlank()) {
             return false;
         }
         String base = resolveMediaBaseUrl();
@@ -557,7 +566,8 @@ public final class VideotronClientManager {
         MODE_A,
         MODE_B_HOST,
         MODE_B_VIEWER,
-        SIGNAGE_VIDEO
+        SIGNAGE_VIDEO,
+        CINEMA
     }
 
     private static final class DisplaySession implements AutoCloseable, DisplaySync.Server {
@@ -666,12 +676,20 @@ public final class VideotronClientManager {
         }
 
         boolean needsBrowser(String panelUrl) {
-            return !SignageUri.isSignageUri(panelUrl) || activeSignageVideoUrl() != null;
+            Optional<SignageUri> parsed = SignageUri.parse(panelUrl);
+            if (parsed.isEmpty()) {
+                return true;
+            }
+            if (parsed.get().kind() == SignageUri.Kind.CINEMA) {
+                return VideotronClientManager.getInstance().enableCinemaPlayer;
+            }
+            return activeSignageVideoUrl() != null;
         }
 
         void updateActivity(ScreenView view, Camera camera, CraftronClientConfig config, boolean gamePaused) {
             VideotronClientManager manager = VideotronClientManager.getInstance();
-            if (activeRole != SurfaceRole.SIGNAGE_VIDEO) {
+            boolean isEmbeddedPlayer = activeRole == SurfaceRole.SIGNAGE_VIDEO || activeRole == SurfaceRole.CINEMA;
+            if (!isEmbeddedPlayer) {
                 if (manager.allowModeBStreaming() && !streamStateRequested) {
                     streamStateRequested = true;
                     CraftronServices.PLATFORM.sendToServer(
@@ -679,7 +697,7 @@ public final class VideotronClientManager {
                 }
             }
             SyncStreamSessionPayload stream = manager.streamSession(pos);
-            if (activeRole != SurfaceRole.SIGNAGE_VIDEO) {
+            if (!isEmbeddedPlayer) {
                 SurfaceRole wantedRole = desiredRole(stream);
                 int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
                 if (surface != null && (wantedRole != activeRole || (wantedRole != SurfaceRole.MODE_A && wantedEpoch != activeEpoch))) {
@@ -744,7 +762,7 @@ public final class VideotronClientManager {
                 if (activity.mediaPaused()) {
                     return;
                 }
-            } else if (activeRole == SurfaceRole.SIGNAGE_VIDEO) {
+            } else if (activeRole == SurfaceRole.SIGNAGE_VIDEO || activeRole == SurfaceRole.CINEMA) {
                 VideotronResolution resolution = view.panel.getResolution();
                 surface.resize(resolution.width(), resolution.height());
                 surface.setFrameRate(activity.fps());
@@ -780,12 +798,116 @@ public final class VideotronClientManager {
             VideotronClientManager manager = VideotronClientManager.getInstance();
             Optional<SignageUri> signageOpt = SignageUri.parse(sharedUrl);
             if (signageOpt.isPresent()) {
+                SignageUri uri = signageOpt.get();
+                if (powered && uri.kind() == SignageUri.Kind.CINEMA) {
+                    if (signagePlayback == null) {
+                        signagePlayback = new SignagePlayback();
+                    }
+                    if (!manager.enableCinemaPlayer) {
+                        if (surface != null) {
+                            closeSurface();
+                        }
+                        signagePlayback.showStatusCard(
+                                brightness,
+                                "CINEMA",
+                                "Cinema Player Disabled",
+                                "Enable enableCinemaPlayer in craftron-server.json"
+                        );
+                        BrowserFrameBuffer cardBuffer = signagePlayback.frameBuffer();
+                        long gen = cardBuffer.generation();
+                        boolean sourceChanged = (textureResources == null) || !showingSignage || showingLiveFrame;
+                        if (sourceChanged || (gen != lastUploadedGen && now - lastUploadTimeMs >= 16L)) {
+                            long uploadedGen = cardBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
+                            boolean uploaded = uploadedGen != BrowserFrameBuffer.NOT_UPLOADED
+                                    && (sourceChanged || uploadedGen != lastUploadedGen);
+                            if (uploaded) {
+                                lastUploadedGen = uploadedGen;
+                                lastUploadTimeMs = now;
+                                uploads++;
+                                showingSignage = true;
+                                showingLiveFrame = false;
+                            }
+                        }
+                        return;
+                    }
+                    String cinemaUrl = MediaHttpServer.cinemaPlayerUrl(
+                            manager.resolveMediaBaseUrl(),
+                            uri.primaryId(),
+                            uri.sourceUrl(),
+                            manager.config().cinemaDriftSeekThresholdSec()
+                    );
+                    manager.ensureEngineStarted();
+                    if (surface != null && (activeRole != SurfaceRole.CINEMA
+                            || !cinemaUrl.equals(activeSignageVideoUrl))) {
+                        closeSurface();
+                        showingLiveFrame = false;
+                    }
+                    if (live && engine.status() == BrowserStatus.READY) {
+                        if (surface == null || surface.isClosed()) {
+                            try {
+                                CraftronConstants.LOGGER.info("Opening Cinema player at {}: {}",
+                                        pos.toShortString(), cinemaUrl);
+                                surface = engine.createSurface(cinemaUrl, resolution.width(), resolution.height());
+                                sync = null;
+                                activeRole = SurfaceRole.CINEMA;
+                                activeEpoch = -1;
+                                activeSignageVideoUrl = cinemaUrl;
+                                surface.setColorAdjust(brightness.brightness(), brightness.contrast());
+                                appliedBrightness = brightness;
+                                appliedReloadNonce = reloadNonce;
+                                lastUploadedGen = -1L;
+                            } catch (Throwable t) {
+                                CraftronConstants.LOGGER.error("Failed to open Cinema player at {}", pos, t);
+                            }
+                        } else {
+                            if (brightness != appliedBrightness) {
+                                surface.setColorAdjust(brightness.brightness(), brightness.contrast());
+                                appliedBrightness = brightness;
+                            }
+                            if (reloadNonce != appliedReloadNonce) {
+                                surface.reload();
+                                appliedReloadNonce = reloadNonce;
+                            }
+                        }
+                    }
+                    boolean hasVideoFrame = surface != null && !surface.isClosed()
+                            && surface.frameBuffer().generation() > 0L;
+                    if (!hasVideoFrame) {
+                        signagePlayback.showStatusCard(
+                                brightness,
+                                "CINEMA",
+                                "Starting Cinema: " + uri.primaryId(),
+                                "Loading HTML5 / HLS / YouTube player..."
+                        );
+                    }
+                    BrowserFrameBuffer sourceBuffer = hasVideoFrame
+                            ? surface.frameBuffer()
+                            : signagePlayback.frameBuffer();
+                    long gen = sourceBuffer.generation();
+                    boolean sourceChanged = (textureResources == null)
+                            || !showingSignage
+                            || (hasVideoFrame != showingLiveFrame);
+                    long minInterval = hasVideoFrame ? activity.uploadIntervalMs() : 16L;
+                    if (sourceChanged || (gen != lastUploadedGen && now - lastUploadTimeMs >= minInterval)) {
+                        long uploadedGen = sourceBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
+                        boolean uploaded = uploadedGen != BrowserFrameBuffer.NOT_UPLOADED
+                                && (sourceChanged || uploadedGen != lastUploadedGen);
+                        if (uploaded) {
+                            lastUploadedGen = uploadedGen;
+                            lastUploadTimeMs = now;
+                            uploads++;
+                            showingSignage = true;
+                            showingLiveFrame = hasVideoFrame;
+                        }
+                    }
+                    return;
+                }
                 if (powered) {
                     if (signagePlayback == null) {
                         signagePlayback = new SignagePlayback();
                     }
                     signagePlayback.update(
-                            signageOpt.get(),
+                            uri,
                             resolution,
                             brightness,
                             reloadNonce,

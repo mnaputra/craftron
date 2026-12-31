@@ -38,6 +38,9 @@ public final class MediaHttpServer implements AutoCloseable {
     private static final String SIGNAGE_VIDEO_PLAYER_FILE = "signage-video.html";
     private static final String SIGNAGE_VIDEO_PLAYER_RESOURCE = "/craftron/player/signage-video.html";
     private static final byte[] SIGNAGE_VIDEO_PLAYER_HTML = loadResource(SIGNAGE_VIDEO_PLAYER_RESOURCE);
+    private static final String CINEMA_PLAYER_FILE = "cinema.html";
+    private static final String CINEMA_PLAYER_RESOURCE = "/craftron/player/cinema.html";
+    private static final byte[] CINEMA_PLAYER_HTML = loadResource(CINEMA_PLAYER_RESOURCE);
 
     private final ServerMediaStore store;
     private final int configuredPort;
@@ -77,11 +80,29 @@ public final class MediaHttpServer implements AutoCloseable {
     }
 
     public static String signageVideoPlayerUrl(String baseUrl, String mediaId) {
-        String base = baseUrl == null ? "" : baseUrl.trim();
+        String base = trimTrailingSlashes(baseUrl);
+        return base + PLAYER_PREFIX + SIGNAGE_VIDEO_PLAYER_FILE + "?id=" + mediaId;
+    }
+
+    public static String cinemaPlayerUrl(String baseUrl, String roomId, String sourceUrl, double driftSeekThresholdSec) {
+        String base = trimTrailingSlashes(baseUrl);
+        String room = (roomId == null || roomId.isBlank()) ? SignageUri.DEFAULT_CINEMA_ROOM : roomId.trim().toLowerCase(java.util.Locale.ROOT);
+        double clampedDrift = Math.clamp(driftSeekThresholdSec, 0.5, 10.0);
+        String url = base + PLAYER_PREFIX + CINEMA_PLAYER_FILE
+                + "?room=" + java.net.URLEncoder.encode(room, StandardCharsets.UTF_8)
+                + "&driftSeek=" + String.format(java.util.Locale.ROOT, "%.2f", clampedDrift);
+        if (sourceUrl != null && !sourceUrl.isBlank()) {
+            url += "&src=" + java.net.URLEncoder.encode(sourceUrl.trim(), StandardCharsets.UTF_8);
+        }
+        return url;
+    }
+
+    private static String trimTrailingSlashes(String value) {
+        String base = value == null ? "" : value.trim();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        return base + PLAYER_PREFIX + SIGNAGE_VIDEO_PLAYER_FILE + "?id=" + mediaId;
+        return base;
     }
 
     public boolean isRunning() {
@@ -190,7 +211,12 @@ public final class MediaHttpServer implements AutoCloseable {
             }
             String path = exchange.getRequestURI().getPath();
             String name = path.startsWith(PLAYER_PREFIX) ? path.substring(PLAYER_PREFIX.length()) : "";
-            if (!SIGNAGE_VIDEO_PLAYER_FILE.equals(name)) {
+            byte[] html = switch (name) {
+                case SIGNAGE_VIDEO_PLAYER_FILE -> SIGNAGE_VIDEO_PLAYER_HTML;
+                case CINEMA_PLAYER_FILE -> CINEMA_PLAYER_HTML;
+                default -> null;
+            };
+            if (html == null) {
                 sendJson(exchange, 404, errorJson("Player page not found"));
                 return;
             }
@@ -199,13 +225,13 @@ public final class MediaHttpServer implements AutoCloseable {
             headers.set("Content-Type", "text/html; charset=utf-8");
             headers.set("Cache-Control", "public, max-age=300");
             if ("HEAD".equals(method)) {
-                headers.set("Content-Length", Integer.toString(SIGNAGE_VIDEO_PLAYER_HTML.length));
+                headers.set("Content-Length", Integer.toString(html.length));
                 exchange.sendResponseHeaders(200, -1);
                 return;
             }
-            exchange.sendResponseHeaders(200, SIGNAGE_VIDEO_PLAYER_HTML.length);
+            exchange.sendResponseHeaders(200, html.length);
             try (OutputStream out = exchange.getResponseBody()) {
-                out.write(SIGNAGE_VIDEO_PLAYER_HTML);
+                out.write(html);
             }
         } catch (IOException e) {
             LOGGER.debug("MediaHttpServer I/O error on {}: {}", exchange.getRequestURI(), e.getMessage());

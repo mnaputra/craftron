@@ -39,6 +39,7 @@ class CraftronClientConfigTest {
         assertTrue(updated.contains("\"note\": \"mine\""), updated);
         assertTrue(updated.contains("\"resourceLogSeconds\": 0"), updated);
         assertTrue(updated.contains("\"mediaCacheMaxMb\": 512"), updated);
+        assertTrue(updated.contains("\"cinemaDriftSeekThresholdSec\": 1.5"), updated);
         assertEquals(new CraftronClientConfig(24, 8, 20, 24, 15, 0), CraftronClientConfig.load(dir.resolve("c.json")));
     }
 
@@ -47,6 +48,13 @@ class CraftronClientConfigTest {
         assertEquals(512, CraftronClientConfig.DEFAULTS.mediaCacheMaxMb());
         assertEquals(64, load("{\"mediaCacheMaxMb\": 1}").mediaCacheMaxMb());
         assertEquals(8192, load("{\"mediaCacheMaxMb\": 99999}").mediaCacheMaxMb());
+    }
+
+    @Test
+    void clampsCinemaDriftSeekThresholdSec() throws IOException {
+        assertEquals(1.5, CraftronClientConfig.DEFAULTS.cinemaDriftSeekThresholdSec());
+        assertEquals(0.5, load("{\"cinemaDriftSeekThresholdSec\": 0.1}").cinemaDriftSeekThresholdSec());
+        assertEquals(10.0, load("{\"cinemaDriftSeekThresholdSec\": 99.0}").cinemaDriftSeekThresholdSec());
     }
 
     @Test

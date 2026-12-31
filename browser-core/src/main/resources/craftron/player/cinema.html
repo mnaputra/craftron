@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Craftron Cinema Player</title>
+<style>
+  :root {
+    --bg: #0B0E14;
+    --surface: rgba(17, 24, 39, 0.86);
+    --border: rgba(148, 163, 184, 0.22);
+    --accent: #3B82F6;
+    --accent-hover: #2563EB;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    user-select: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+  }
+  video, #yt-host, #yt-host iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: var(--bg);
+  }
+  video {
+    object-fit: contain;
+  }
+  #yt-host {
+    display: none;
+    pointer-events: none;
+  }
+  #overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 32px;
+    text-align: center;
+    background: radial-gradient(circle at center, rgba(30, 41, 59, 0.55) 0%, rgba(11, 14, 20, 0.96) 72%);
+    z-index: 5;
+  }
+  #overlay.hidden { display: none; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.18);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    color: #93C5FD;
+    text-transform: uppercase;
+  }
+  .pill.error {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #FCA5A5;
+  }
+  #ov-title { font-size: 24px; font-weight: 700; margin: 0; }
+  #ov-sub { font-size: 14px; color: var(--muted); max-width: 640px; line-height: 1.45; margin: 0; }
+  .hud {
+    position: fixed;
+    left: 0;
+    right: 0;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(to bottom, rgba(11, 14, 20, 0.9), rgba(11, 14, 20, 0));
+    transition: opacity 0.25s ease;
+    z-index: 10;
+  }
+  #hud-top { top: 0; }
+  #hud-bottom {
+    bottom: 0;
+    background: linear-gradient(to top, rgba(11, 14, 20, 0.92), rgba(11, 14, 20, 0));
+  }
+  body.hud-hidden .hud { opacity: 0; pointer-events: none; }
+  .badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+    letter-spacing: 0.05em;
+  }
+  .badge.kind {
+    color: #93C5FD;
+    border-color: rgba(59, 130, 246, 0.45);
+  }
+  #src-input {
+    flex: 1;
+    min-width: 120px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  #src-input:focus { border-color: var(--accent); }
+  button {
+    padding: 7px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: rgba(30, 41, 59, 0.95); }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+  button.primary:hover { background: var(--accent-hover); }
+  #seek {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  #time {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: #CBD5E1;
+    min-width: 96px;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="v" autoplay playsinline preload="auto" crossorigin="anonymous"></video>
+  <div id="yt-host"><div id="yt-player"></div></div>
+</div>
+
+<div id="overlay">
+  <div class="pill" id="ov-badge">CINEMA</div>
+  <h1 id="ov-title">Craftron Cinema Player</h1>
+  <p id="ov-sub">Paste a YouTube, HLS (.m3u8), WebM, or /media/&lt;id&gt; URL in the bar above.</p>
+</div>
+
+<div class="hud" id="hud-top">
+  <div class="badge" id="room-badge">CINEMA · main</div>
+  <div class="badge kind" id="kind-badge">IDLE</div>
+  <input id="src-input" type="text" placeholder="YouTube, .m3u8, WebM, or /media/<id>" autocomplete="off" spellcheck="false">
+  <button class="primary" id="btn-load">Load</button>
+</div>
+
+<div class="hud" id="hud-bottom">
+  <button id="btn-play">Play</button>
+  <button id="btn-back">-10s</button>
+  <button id="btn-fwd">+10s</button>
+  <input id="seek" type="range" min="0" max="1000" value="0">
+  <div id="time">00:00 / 00:00</div>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const roomId = (params.get('room') || 'main').trim().toLowerCase() || 'main';
+  const initialSrc = (params.get('src') || '').trim();
+  const parsedDrift = parseFloat(params.get('driftSeek') || '1.5');
+  const driftSeekThresholdSec = Number.isFinite(parsedDrift) ? Math.max(0.5, Math.min(10, parsedDrift)) : 1.5;
+
+  const video = document.getElementById('v');
+  const ytHost = document.getElementById('yt-host');
+  const overlay = document.getElementById('overlay');
+  const ovBadge = document.getElementById('ov-badge');
+  const ovTitle = document.getElementById('ov-title');
+  const ovSub = document.getElementById('ov-sub');
+  const roomBadge = document.getElementById('room-badge');
+  const kindBadge = document.getElementById('kind-badge');
+  const srcInput = document.getElementById('src-input');
+  const btnLoad = document.getElementById('btn-load');
+  const btnPlay = document.getElementById('btn-play');
+  const btnBack = document.getElementById('btn-back');
+  const btnFwd = document.getElementById('btn-fwd');
+  const seek = document.getElementById('seek');
+  const timeEl = document.getElementById('time');
+
+  roomBadge.textContent = 'CINEMA · ' + roomId;
+
+  let activeMode = 'idle'; // 'idle' | 'video' | 'hls' | 'youtube'
+  let hlsInstance = null;
+  let ytPlayer = null;
+  let ytApiLoading = false;
+  let ytReady = false;
+  let pendingYtId = null;
+  let hudTimer = null;
+  let isScrubbing = false;
+  let clockOffsetMs = 0;
+
+  function showOverlay(badge, title, sub, isError) {
+    ovBadge.textContent = badge;
+    ovBadge.classList.toggle('error', !!isError);
+    ovTitle.textContent = title;
+    ovSub.textContent = sub || '';
+    overlay.classList.remove('hidden');
+    document.body.classList.remove('hud-hidden');
+  }
+
+  function hideOverlay() {
+    overlay.classList.add('hidden');
+  }
+
+  function showHud() {
+    document.body.classList.remove('hud-hidden');
+    clearTimeout(hudTimer);
+    if (activeMode !== 'idle' && overlay.classList.contains('hidden')) {
+      hudTimer = setTimeout(() => {
+        if (document.activeElement !== srcInput) {
+          document.body.classList.add('hud-hidden');
+        }
+      }, 3000);
+    }
+  }
+
+  document.addEventListener('mousemove', showHud);
+  document.addEventListener('mousedown', showHud);
+  srcInput.addEventListener('focus', () => clearTimeout(hudTimer));
+  srcInput.addEventListener('blur', showHud);
+
+  function fmtTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const total = Math.floor(sec);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  function extractYouTubeId(url) {
+    try {
+      const u = new URL(url);
+      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      if (host === 'youtu.be') {
+        const id = u.pathname.slice(1).split('/')[0];
+        return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+      }
+      if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+        if (u.pathname === '/watch') {
+          const v = u.searchParams.get('v') || '';
+          return /^[A-Za-z0-9_-]{11}$/.test(v) ? v : null;
+        }
+        const m = u.pathname.match(/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
+        if (m) return m[1];
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function isHlsUrl(url) {
+    const clean = url.split('?')[0].split('#')[0].toLowerCase();
+    return clean.endsWith('.m3u8');
+  }
+
+  function isSafeSource(url) {
+    if (!url) return false;
+    if (/^\/media\/[a-z0-9][a-z0-9_-]{0,63}$/i.test(url)) return true;
+    return /^https?:\/\//i.test(url);
+  }
+
+  async function calibrateClock() {
+    try {
+      const t0 = Date.now();
+      const res = await fetch('/media/clock', { cache: 'no-store' });
+      const t1 = Date.now();
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.serverTimeMs === 'number') {
+        clockOffsetMs = data.serverTimeMs - (t0 + t1) / 2;
+      }
+    } catch (_) {}
+  }
+
+  function teardownPlayback() {
+    if (hlsInstance) {
+      hlsInstance.destroy();
+      hlsInstance = null;
+    }
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.style.display = 'none';
+    ytHost.style.display = 'none';
+    if (ytPlayer && ytReady && typeof ytPlayer.stopVideo === 'function') {
+      try { ytPlayer.stopVideo(); } catch (_) {}
+    }
+  }
+
+  function ensureScript(src, onLoad) {
+    const existing = document.querySelector('script[data-craftron-src="' + src + '"]');
+    if (existing) {
+      if (onLoad) existing.addEventListener('load', onLoad, { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.dataset.craftronSrc = src;
+    if (onLoad) s.onload = onLoad;
+    document.head.appendChild(s);
+  }
+
+  function loadYouTube(videoId) {
+    activeMode = 'youtube';
+    kindBadge.textContent = 'YOUTUBE';
+    ytHost.style.display = 'block';
+    hideOverlay();
+    pendingYtId = videoId;
+
+    if (ytReady && ytPlayer) {
+      ytPlayer.loadVideoById(videoId);
+      return;
+    }
+    if (!ytApiLoading) {
+      ytApiLoading = true;
+      window.onYouTubeIframeAPIReady = () => {
+        ytPlayer = new YT.Player('yt-player', {
+          width: '100%',
+          height: '100%',
+          videoId: pendingYtId,
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1
+          },
+          events: {
+            onReady: () => {
+              ytReady = true;
+              if (pendingYtId && activeMode === 'youtube') {
+                ytPlayer.playVideo();
+              }
+            },
+            onStateChange: (e) => {
+              btnPlay.textContent = e.data === 1 ? 'Pause' : 'Play';
+            }
+          }
+        });
+      };
+      ensureScript('https://www.youtube.com/iframe_api');
+    }
+  }
+
+  function loadHls(url) {
+    activeMode = 'hls';
+    kindBadge.textContent = 'HLS';
+    video.style.display = 'block';
+    hideOverlay();
+
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = url;
+      video.play().catch(() => {});
+      return;
+    }
+
+    const attach = () => {
+      if (!window.Hls || !window.Hls.isSupported()) {
+        showOverlay('HLS ERROR', 'HLS playback unsupported', 'Could not initialize hls.js in Chromium.', true);
+        return;
+      }
+      hlsInstance = new window.Hls({ enableWorker: true, lowLatencyMode: false });
+      hlsInstance.loadSource(url);
+      hlsInstance.attachMedia(video);
+      hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        hideOverlay();
+        video.play().catch(() => {});
+      });
+      hlsInstance.on(window.Hls.Events.ERROR, (_, data) => {
+        if (data && data.fatal) {
+          showOverlay('HLS ERROR', 'Stream error', data.details || 'Fatal HLS playback error.', true);
+        }
+      });
+    };
+
+    if (window.Hls) {
+      attach();
+    } else {
+      showOverlay('HLS', 'Loading HLS engine...', 'Preparing hls.js playback for ' + roomId, false);
+      ensureScript('https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js', attach);
+    }
+  }
+
+  function loadDirectVideo(url) {
+    activeMode = 'video';
+    kindBadge.textContent = 'VIDEO';
+    video.style.display = 'block';
+    hideOverlay();
+    video.src = url;
+    video.load();
+    video.play().catch(() => {});
+  }
+
+  function loadSource(raw) {
+    const url = (raw || '').trim();
+    srcInput.value = url;
+    teardownPlayback();
+    if (!url) {
+      activeMode = 'idle';
+      kindBadge.textContent = 'IDLE';
+      showOverlay('CINEMA', 'Craftron Cinema Player',
+        'Paste a YouTube, HLS (.m3u8), WebM, or /media/<id> URL in the bar above.', false);
+      return;
+    }
+    if (!isSafeSource(url)) {
+      activeMode = 'idle';
+      kindBadge.textContent = 'ERROR';
+      showOverlay('INVALID URL', 'Unsupported cinema source',
+        'Use http(s):// URLs or /media/<id> from the server media store.', true);
+      return;
+    }
+    const ytId = extractYouTubeId(url);
+    if (ytId) {
+      loadYouTube(ytId);
+    } else if (isHlsUrl(url)) {
+      loadHls(url);
+    } else {
+      loadDirectVideo(url);
+    }
+    showHud();
+  }
+
+  function getMediaState() {
+    if (activeMode === 'youtube' && ytReady && ytPlayer) {
+      return {
+        current: ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0,
+        duration: ytPlayer.getDuration ? ytPlayer.getDuration() : 0,
+        paused: ytPlayer.getPlayerState ? ytPlayer.getPlayerState() !== 1 : true
+      };
+    }
+    return {
+      current: video.currentTime || 0,
+      duration: Number.isFinite(video.duration) ? video.duration : 0,
+      paused: video.paused
+    };
+  }
+
+  function seekTo(sec) {
+    if (!Number.isFinite(sec)) return;
+    const clamped = Math.max(0, sec);
+    if (activeMode === 'youtube' && ytReady && ytPlayer && ytPlayer.seekTo) {
+      ytPlayer.seekTo(clamped, true);
+    } else if (activeMode === 'video' || activeMode === 'hls') {
+      video.currentTime = clamped;
+    }
+  }
+
+  btnLoad.addEventListener('click', () => loadSource(srcInput.value));
+  srcInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loadSource(srcInput.value);
+  });
+
+  btnPlay.addEventListener('click', () => {
+    if (activeMode === 'youtube' && ytReady && ytPlayer) {
+      const s = getMediaState();
+      if (s.paused) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
+    } else if (activeMode === 'video' || activeMode === 'hls') {
+      if (video.paused) video.play().catch(() => {}); else video.pause();
+    }
+  });
+
+  btnBack.addEventListener('click', () => seekTo(getMediaState().current - 10));
+  btnFwd.addEventListener('click', () => seekTo(getMediaState().current + 10));
+
+  seek.addEventListener('input', () => { isScrubbing = true; });
+  seek.addEventListener('change', () => {
+    const s = getMediaState();
+    if (s.duration > 0) {
+      seekTo((seek.value / 1000) * s.duration);
+    }
+    isScrubbing = false;
+  });
+
+  video.addEventListener('play', () => { btnPlay.textContent = 'Pause'; hideOverlay(); });
+  video.addEventListener('pause', () => { btnPlay.textContent = 'Play'; });
+  video.addEventListener('canplay', () => { if (activeMode === 'video' || activeMode === 'hls') hideOverlay(); });
+  video.addEventListener('error', () => {
+    if (activeMode !== 'video' && activeMode !== 'hls') return;
+    const err = video.error;
+    const code = err ? err.code : 0;
+    if (code === 4 || code === 3) {
+      showOverlay('UNSUPPORTED CODEC',
+        'Cannot decode video source',
+        'JCEF Chromium supports WebM (VP8/VP9/AV1 + Opus) or MP4 (VP9/AV1 + Opus), not H.264/AAC.', true);
+    } else if (code === 2) {
+      showOverlay('NETWORK ERROR',
+        'Network error loading stream',
+        'Check stream URL and server connectivity.', true);
+    } else {
+      showOverlay('ERROR', 'Failed to play media', 'MediaError code ' + code, true);
+    }
+  });
+
+  setInterval(() => {
+    if (activeMode === 'idle') return;
+    const s = getMediaState();
+    btnPlay.textContent = s.paused ? 'Play' : 'Pause';
+    timeEl.textContent = fmtTime(s.current) + ' / ' + fmtTime(s.duration);
+    if (!isScrubbing && s.duration > 0) {
+      seek.value = String(Math.round((s.current / s.duration) * 1000));
+    }
+  }, 500);
+
+  // Exposed for Phase 7B.2 room sync integration
+  window.craftronCinema = {
+    roomId,
+    driftSeekThresholdSec,
+    getClockOffsetMs: () => clockOffsetMs,
+    loadSource,
+    seekTo,
+    getMediaState
+  };
+
+  calibrateClock();
+  loadSource(initialSrc);
+})();
+</script>
+</body>
+</html>
