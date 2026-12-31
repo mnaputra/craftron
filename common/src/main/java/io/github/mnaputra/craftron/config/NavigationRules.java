@@ -2,6 +2,7 @@ package io.github.mnaputra.craftron.config;
 
 import io.github.mnaputra.craftron.browser.PrivateNetworks;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.browser.media.SignageUri;
 
 import java.net.IDN;
 import java.util.List;
@@ -44,7 +45,7 @@ public record NavigationRules(boolean blockPrivateNetworks, List<String> domainA
     }
 
     public Verdict check(String url) {
-        if ("about:blank".equals(url)) {
+        if ("about:blank".equals(url) || SignageUri.isSignageUri(url)) {
             return Verdict.ALLOWED;
         }
         String host = PrivateNetworks.hostOf(url);

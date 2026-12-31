@@ -2,6 +2,7 @@ package io.github.mnaputra.craftron.sync;
 
 import io.github.mnaputra.craftron.browser.PrivateNetworks;
 import io.github.mnaputra.craftron.browser.UrlSanitizer;
+import io.github.mnaputra.craftron.browser.media.SignageUri;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -31,7 +32,18 @@ public final class PageAddresses {
      * tracking parameters); treating that as navigation would reload the page for everyone.
      */
     public static boolean samePage(String a, String b) {
-        return a != null && b != null && (a.equals(b) || key(a).equals(key(b)));
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a.equals(b)) {
+            return true;
+        }
+        var sigA = SignageUri.parse(a);
+        var sigB = SignageUri.parse(b);
+        if (sigA.isPresent() && sigB.isPresent()) {
+            return sigA.get().canonicalUri().equals(sigB.get().canonicalUri());
+        }
+        return key(a).equals(key(b));
     }
 
     private static String key(String address) {
@@ -97,6 +109,9 @@ public final class PageAddresses {
     public static boolean isShareable(String address) {
         if (address == null || address.length() > UrlSanitizer.MAX_URL_LENGTH) {
             return false;
+        }
+        if (SignageUri.isSignageUri(address)) {
+            return true;
         }
         URI uri = parse(address);
         String host = PrivateNetworks.hostOf(address);
