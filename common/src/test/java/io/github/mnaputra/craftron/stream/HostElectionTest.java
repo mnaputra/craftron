@@ -103,7 +103,9 @@ class HostElectionTest {
         assertEquals(StreamQuality.SD_480P30, StreamQuality.parse("unknown", StreamQuality.SD_480P30));
         assertEquals(StreamQuality.SD_480P15, StreamQuality.parse("480P15", StreamQuality.HD_720P30));
         assertEquals(StreamQuality.FHD_1080P30, StreamQuality.parse("1080p30", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.FHD_1080P30, StreamQuality.parse("1080p20", StreamQuality.SD_480P30));
         assertEquals(StreamQuality.QHD_1440P30, StreamQuality.parse("1440p30", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.QHD_1440P30, StreamQuality.parse("1440p15", StreamQuality.SD_480P30));
         assertEquals(StreamQuality.FHD_1080P30, StreamQuality.QHD_1440P30.stepDown());
         assertEquals(StreamQuality.HD_720P30, StreamQuality.FHD_1080P30.stepDown());
         assertEquals(StreamQuality.SD_480P30, StreamQuality.HD_720P30.stepDown());

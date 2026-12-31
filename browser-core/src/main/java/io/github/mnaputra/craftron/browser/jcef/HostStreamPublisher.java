@@ -44,7 +44,7 @@ final class HostStreamPublisher implements HostStreamHandle {
     private static final int WS_HEADER = 32;
     private static final int MAX_IN_FLIGHT = 2;
     private static final long KEYFRAME_MIN_INTERVAL_NANOS = 1_500_000_000L;
-    private static final long PRESSURE_COOLDOWN_NANOS = 6_000_000_000L;
+    private static final long PRESSURE_COOLDOWN_NANOS = 10_000_000_000L;
 
     private final JcefBrowserSurface hostSurface;
     private final LocalStreamBridge bridge;
@@ -246,8 +246,9 @@ final class HostStreamPublisher implements HostStreamHandle {
             long ptsUs = (nowNanos - epochNanos) / 1000L;
             Rectangle[] dirty = event.getDirtyRects();
             synchronized (frameLock) {
+                int maxInFlight = (targetW * targetH >= 1920 * 1080) ? 1 : MAX_IN_FLIGHT;
                 // Avoid burning CPU converting extra paints while encoder is saturated or faster than stream FPS
-                if (!firstFrame && fresh && (inFlight >= MAX_IN_FLIGHT || (nowNanos - lastPaintConvertNanos < minIntervalNanos))) {
+                if (!firstFrame && fresh && (inFlight >= maxInFlight || (nowNanos - lastPaintConvertNanos < minIntervalNanos))) {
                     return;
                 }
                 if (i420.width() != targetW || i420.height() != targetH) {
@@ -278,7 +279,8 @@ final class HostStreamPublisher implements HostStreamHandle {
             while (!closed) {
                 LocalStreamBridge.WsConnection ws = encoderSocket;
                 synchronized (frameLock) {
-                    while (!closed && (ws == null || !encoderReady || !fresh || inFlight >= MAX_IN_FLIGHT)) {
+                    while (!closed && (ws == null || !encoderReady || !fresh
+                            || inFlight >= ((streamWidth * streamHeight >= 1920 * 1080) ? 1 : MAX_IN_FLIGHT))) {
                         if (encoderReady && !fresh && !loggedFirstKeyframe) {
                             long nowNanos = System.nanoTime();
                             if (nowNanos - lastRepaintPokeNanos >= 500_000_000L) {
@@ -381,10 +383,11 @@ final class HostStreamPublisher implements HostStreamHandle {
         int encodedDelta = obj.has("encodedDelta") ? obj.get("encodedDelta").getAsInt() : 0;
         int droppedDelta = obj.has("droppedDelta") ? obj.get("droppedDelta").getAsInt() : 0;
         int queue = obj.has("queue") ? obj.get("queue").getAsInt() : 0;
-        // 2-second window; detect sustained encoder backlog or severe frame drop
+        // 2-second window; detect sustained encoder backlog or severe frame drop (ignore occasional 1-2 frame blips)
         int targetWindowFrames = Math.max(1, streamFps * 2);
-        boolean pressured = droppedDelta > 0
-                || queue >= 2
+        int dropThreshold = Math.max(4, targetWindowFrames / 5);
+        boolean pressured = droppedDelta >= dropThreshold
+                || queue >= 3
                 || (recvDelta >= targetWindowFrames * 0.65 && encodedDelta < targetWindowFrames * 0.55);
         if (!pressured) {
             pressureStreak = 0;
@@ -392,7 +395,7 @@ final class HostStreamPublisher implements HostStreamHandle {
         }
         pressureStreak++;
         long now = System.nanoTime();
-        if (pressureStreak >= 2 && now - lastPressureNotifyNanos >= PRESSURE_COOLDOWN_NANOS) {
+        if (pressureStreak >= 3 && now - lastPressureNotifyNanos >= PRESSURE_COOLDOWN_NANOS) {
             pressureStreak = 0;
             lastPressureNotifyNanos = now;
             Runnable listener = this.pressureListener;
@@ -538,6 +541,11 @@ final class HostStreamPublisher implements HostStreamHandle {
         this.streamFps = fps;
         this.streamBitrateKbps = bitrateKbps;
         synchronized (frameLock) {
+            this.fresh = false;
+            this.inFlight = 0;
+            this.i420 = new StreamI420(width, height);
+            this.sendBuf = ByteBuffer.allocateDirect(WS_HEADER + StreamI420.byteCount(width, height))
+                    .order(ByteOrder.LITTLE_ENDIAN);
             this.keyframeWanted = true;
             this.lastKeyframeEmitNanos = 0L;
             this.firstFrame = true;

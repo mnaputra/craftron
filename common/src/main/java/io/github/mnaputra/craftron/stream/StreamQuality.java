@@ -7,8 +7,8 @@ public enum StreamQuality {
     HD_720P30(1280, 720, 30, 1500, "720p30"),
     SD_480P30(854, 480, 30, 800, "480p30"),
     SD_480P15(854, 480, 15, 450, "480p15"),
-    FHD_1080P30(1920, 1080, 30, 2800, "1080p30 (Exp)"),
-    QHD_1440P30(2560, 1440, 30, 4500, "1440p30 (Exp)");
+    FHD_1080P30(1920, 1080, 20, 2500, "1080p20 (Exp)"),
+    QHD_1440P30(2560, 1440, 15, 3500, "1440p15 (Exp)");
 
     private final int width;
     private final int height;
@@ -80,10 +80,10 @@ public enum StreamQuality {
             return fallback;
         }
         String trimmed = value.trim();
-        if ("1080p30".equalsIgnoreCase(trimmed)) {
+        if ("1080p30".equalsIgnoreCase(trimmed) || "1080p20".equalsIgnoreCase(trimmed) || "1080p".equalsIgnoreCase(trimmed)) {
             return FHD_1080P30;
         }
-        if ("1440p30".equalsIgnoreCase(trimmed)) {
+        if ("1440p30".equalsIgnoreCase(trimmed) || "1440p15".equalsIgnoreCase(trimmed) || "1440p".equalsIgnoreCase(trimmed)) {
             return QHD_1440P30;
         }
         for (StreamQuality q : values()) {

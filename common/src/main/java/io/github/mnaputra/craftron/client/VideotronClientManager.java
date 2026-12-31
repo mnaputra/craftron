@@ -652,7 +652,8 @@ public final class VideotronClientManager {
                 // Shadow-sync Mode A state so failover/handoff preserves exact URL, timestamp, and scroll
                 surface.observePage();
                 if (sync != null) {
-                    sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
+                    // Media keeps playing during ESC pause; do not yield lead or seek backward on resume
+                    sync.tick(surface.pageState(), view.panel.shared(), false, VideotronServer.now());
                 }
                 StreamQuality q = stream != null ? stream.quality() : StreamQuality.SD_480P30;
                 surface.resize(q.width(), q.height());
@@ -662,7 +663,8 @@ public final class VideotronClientManager {
             } else if (activeRole == SurfaceRole.MODE_A) {
                 surface.observePage();
                 if (sync != null) {
-                    sync.tick(surface.pageState(), view.panel.shared(), gamePaused, VideotronServer.now());
+                    // Media keeps playing during ESC pause; do not yield lead or seek backward on resume
+                    sync.tick(surface.pageState(), view.panel.shared(), false, VideotronServer.now());
                 }
                 VideotronResolution resolution = view.panel.getResolution();
                 surface.resize(resolution.width(), resolution.height());
@@ -844,6 +846,12 @@ public final class VideotronClientManager {
                                     showHint(Component.translatable("message.craftron.stream.local_fallback"));
                                     showChatWarning(Component.literal("Mode B relay unreachable at " + relayHost + ":"
                                             + stream.relayPort() + " (" + reason + "); using Mode A locally."));
+                                    mc.execute(() -> {
+                                        closeSurface();
+                                        showingLiveFrame = false;
+                                    });
+                                } else if ("Mode A selected".equals(reason)) {
+                                    VideotronClientManager.getInstance().streamSessions.remove(pos);
                                     mc.execute(() -> {
                                         closeSurface();
                                         showingLiveFrame = false;

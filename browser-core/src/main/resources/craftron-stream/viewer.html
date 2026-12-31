@@ -53,7 +53,14 @@ let video = createVideoDecoder();
 
 function configureVideo(cfg) {
   lastVideoConfig = {...cfg, optimizeForLatency: true};
-  if (video.state === 'closed') {
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+  while (waiting.length) waiting.shift().close();
+  if (video.state === 'configured') {
+    try { video.reset(); } catch (_) {
+      try { video.close(); } catch (_) {}
+      video = createVideoDecoder();
+    }
+  } else if (video.state === 'closed') {
     video = createVideoDecoder();
   }
   video.configure(lastVideoConfig);
@@ -226,4 +233,11 @@ setInterval(() => {
 }, 1000);
 
 socket.onopen = () => report({ready: true});
+socket.onclose = () => {
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+  while (waiting.length) waiting.shift().close();
+  try { if (video.state !== 'closed') video.close(); } catch (_) {}
+  try { if (sound.state !== 'closed') sound.close(); } catch (_) {}
+  try { if (audio.state !== 'closed') audio.close().catch(() => {}); } catch (_) {}
+};
 </script>

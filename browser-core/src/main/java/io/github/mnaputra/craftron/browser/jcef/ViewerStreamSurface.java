@@ -453,6 +453,11 @@ final class ViewerStreamSurface implements BrowserSurface {
         if (closed.compareAndSet(false, true)) {
             relayClient.close();
             bridge.unregisterWs(wsRoute);
+            LocalStreamBridge.WsConnection ws = decoderSocket;
+            decoderSocket = null;
+            if (ws != null) {
+                ws.close();
+            }
             closeDecoderBrowser.run();
         }
     }
