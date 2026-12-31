@@ -30,9 +30,11 @@ public record CraftronClientConfig(
         int maxRenderFps,
         int maxRenderFpsHighRes,
         int unfocusedRenderFps,
-        int resourceLogSeconds
+        int resourceLogSeconds,
+        int mediaCacheMaxMb
 ) {
-    public static final CraftronClientConfig DEFAULTS = new CraftronClientConfig(24, 8, 30, 24, 15, 0);
+    public static final int DEFAULT_MEDIA_CACHE_MAX_MB = 512;
+    public static final CraftronClientConfig DEFAULTS = new CraftronClientConfig(24, 8, 30, 24, 15, 0, DEFAULT_MEDIA_CACHE_MAX_MB);
 
     private static final int HIGH_RES_PIXELS = 1280 * 720;
     private static final int ULTRA_HIGH_RES_PIXELS = 1920 * 1080;
@@ -44,6 +46,19 @@ public record CraftronClientConfig(
     private static final String KEY_MAX_RENDER_FPS_HIGH_RES = "maxRenderFpsHighRes";
     private static final String KEY_UNFOCUSED_RENDER_FPS = "unfocusedRenderFps";
     private static final String KEY_RESOURCE_LOG_SECONDS = "resourceLogSeconds";
+    private static final String KEY_MEDIA_CACHE_MAX_MB = "mediaCacheMaxMb";
+
+    public CraftronClientConfig(
+            int audioRadius,
+            int maxActiveBrowsers,
+            int maxRenderFps,
+            int maxRenderFpsHighRes,
+            int unfocusedRenderFps,
+            int resourceLogSeconds
+    ) {
+        this(audioRadius, maxActiveBrowsers, maxRenderFps, maxRenderFpsHighRes, unfocusedRenderFps,
+                resourceLogSeconds, DEFAULT_MEDIA_CACHE_MAX_MB);
+    }
 
     public CraftronClientConfig {
         audioRadius = Math.clamp(audioRadius, 4, 128);
@@ -52,6 +67,7 @@ public record CraftronClientConfig(
         maxRenderFpsHighRes = Math.clamp(maxRenderFpsHighRes, BrowserConfig.MIN_FPS, BrowserConfig.DEFAULT_FPS);
         unfocusedRenderFps = Math.clamp(unfocusedRenderFps, BrowserConfig.MIN_FPS, BrowserConfig.DEFAULT_FPS);
         resourceLogSeconds = resourceLogSeconds <= 0 ? 0 : Math.clamp(resourceLogSeconds, 10, 3600);
+        mediaCacheMaxMb = Math.clamp(mediaCacheMaxMb, 64, 8192);
     }
 
     /**
@@ -86,7 +102,8 @@ public record CraftronClientConfig(
                     intOr(json, KEY_MAX_RENDER_FPS, DEFAULTS.maxRenderFps),
                     intOr(json, KEY_MAX_RENDER_FPS_HIGH_RES, DEFAULTS.maxRenderFpsHighRes),
                     intOr(json, KEY_UNFOCUSED_RENDER_FPS, DEFAULTS.unfocusedRenderFps),
-                    intOr(json, KEY_RESOURCE_LOG_SECONDS, DEFAULTS.resourceLogSeconds)
+                    intOr(json, KEY_RESOURCE_LOG_SECONDS, DEFAULTS.resourceLogSeconds),
+                    intOr(json, KEY_MEDIA_CACHE_MAX_MB, DEFAULTS.mediaCacheMaxMb)
             );
             addMissingSettings(file, json);
             return config;
@@ -130,6 +147,7 @@ public record CraftronClientConfig(
         json.addProperty(KEY_MAX_RENDER_FPS_HIGH_RES, maxRenderFpsHighRes);
         json.addProperty(KEY_UNFOCUSED_RENDER_FPS, unfocusedRenderFps);
         json.addProperty(KEY_RESOURCE_LOG_SECONDS, resourceLogSeconds);
+        json.addProperty(KEY_MEDIA_CACHE_MAX_MB, mediaCacheMaxMb);
         return json;
     }
 }
