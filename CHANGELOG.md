@@ -9,6 +9,9 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Fixed
+- **Mode B Step-Down Relay Disconnect (`StreamRelayServer`):** Keep active host and viewer TCP relay sockets alive when `registerSession` is called again with an unchanged `(hostEpoch, authToken)` during in-place quality step-down (`720p30 → 480p30 → 480p15`), preventing `"New host epoch"` disconnects that froze viewers on the first `720p` frame.
+
 ### Planned
 - **Post-M6 / Future:** Optional standalone headless Companion streamer reusing the Mode B encoder/relay pipeline.
 
