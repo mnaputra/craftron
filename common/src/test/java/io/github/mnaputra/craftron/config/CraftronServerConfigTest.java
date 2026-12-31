@@ -111,6 +111,10 @@ class CraftronServerConfigTest {
         assertEquals(25576, legacy.media().mediaHttpPort());
         assertEquals(64, legacy.media().maxMediaFileMb());
         assertEquals(1024, legacy.media().maxTotalMediaMb());
+        String migrated = Files.readString(directory.resolve("craftron-server.json"));
+        assertTrue(migrated.contains("\"maxScreenWidth\": 12"), migrated);
+        assertTrue(migrated.contains("\"enableMediaSignage\": true"), migrated);
+        assertTrue(migrated.contains("\"maxMediaFileMb\": 64"), migrated);
 
         CraftronServerConfig clamped = load("""
                 {

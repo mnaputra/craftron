@@ -284,13 +284,25 @@ public final class MediaHttpServer implements AutoCloseable {
         if (header == null || header.isBlank()) {
             return false;
         }
+        String normalizedTarget = normalizeEtag(target);
         for (String candidate : header.split(",")) {
             String trimmed = candidate.trim();
-            if ("*".equals(trimmed) || trimmed.equals(target) || trimmed.equals("W/" + target)) {
+            if ("*".equals(trimmed) || normalizeEtag(trimmed).equalsIgnoreCase(normalizedTarget)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static String normalizeEtag(String value) {
+        String s = value.trim();
+        if (s.startsWith("W/") || s.startsWith("w/")) {
+            s = s.substring(2).trim();
+        }
+        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+            s = s.substring(1, s.length() - 1);
+        }
+        return s;
     }
 
     private static long parseContentLength(String header) {

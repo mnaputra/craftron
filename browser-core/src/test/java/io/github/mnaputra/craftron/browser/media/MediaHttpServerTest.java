@@ -93,11 +93,17 @@ class MediaHttpServerTest {
                     HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(416, unsat.statusCode());
 
-            // ETag If-None-Match -> 304
+            // ETag If-None-Match (quoted and unquoted) -> 304
             var notModified = client.send(HttpRequest.newBuilder(URI.create(base + "/media/ad1"))
                     .header("If-None-Match", etag).GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(304, notModified.statusCode());
+
+            String unquotedEtag = etag.replace("\"", "");
+            var notModifiedUnquoted = client.send(HttpRequest.newBuilder(URI.create(base + "/media/ad1"))
+                    .header("If-None-Match", unquotedEtag).GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(304, notModifiedUnquoted.statusCode());
 
             // Authorized DELETE -> 204
             var delete = client.send(HttpRequest.newBuilder(URI.create(base + "/media/ad1"))

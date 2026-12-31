@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Rules of a server (or of the host of a singleplayer or LAN world) read from {@code config/craftron-server.json},
@@ -213,7 +214,7 @@ public record CraftronServerConfig(
                     booleanOr(json, KEY_REQUIRE_OP_TO_UPLOAD_MEDIA, MediaConfig.DEFAULTS.requireOpToUploadMedia()),
                     json.has(KEY_MEDIA_ADMIN_TOKEN) ? json.get(KEY_MEDIA_ADMIN_TOKEN).getAsString() : ""
             );
-            return new CraftronServerConfig(
+            CraftronServerConfig loaded = new CraftronServerConfig(
                     json.has(KEY_MAX_SCREEN_WIDTH) ? json.get(KEY_MAX_SCREEN_WIDTH).getAsInt() : DEFAULTS.maxScreenWidth,
                     json.has(KEY_MAX_SCREEN_HEIGHT) ? json.get(KEY_MAX_SCREEN_HEIGHT).getAsInt() : DEFAULTS.maxScreenHeight,
                     booleanOr(json, KEY_REQUIRE_OP_TO_EDIT_URL, DEFAULTS.requireOpToEditUrl),
@@ -226,11 +227,33 @@ public record CraftronServerConfig(
                     streamConfig,
                     mediaConfig
             );
+            addMissingSettings(file, json);
+            return loaded;
         } catch (IOException | JsonParseException | UnsupportedOperationException | IllegalStateException
                  | ClassCastException | NumberFormatException e) {
             CraftronConstants.LOGGER.error(
                     "Could not read {}. None of its restrictions are active, using the default server rules", file, e);
             return DEFAULTS;
+        }
+    }
+
+    /** Adds newly introduced default keys to older config files without touching existing user values. */
+    private static void addMissingSettings(Path file, JsonObject json) {
+        JsonObject defaultsJson = GSON.fromJson(DEFAULTS.toJson(), JsonObject.class);
+        boolean changed = false;
+        for (Map.Entry<String, JsonElement> entry : defaultsJson.entrySet()) {
+            if (!json.has(entry.getKey())) {
+                json.add(entry.getKey(), entry.getValue());
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        try {
+            Files.writeString(file, GSON.toJson(json));
+        } catch (IOException e) {
+            CraftronConstants.LOGGER.warn("Could not add new settings to {}", file, e);
         }
     }
 
