@@ -103,4 +103,17 @@ class ServerMediaStoreTest {
         assertEquals("mp4", asset.extension());
         assertTrue(Files.isRegularFile(tempDir.resolve("promo-banner.mp4")));
     }
+
+    @Test
+    void detectsProprietaryMp4Codecs() throws IOException {
+        Path h264 = tempDir.resolve("h264.mp4");
+        byte[] avc = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0, 0, 'a', 'v', 'c', '1'};
+        Files.write(h264, avc);
+        assertTrue(ServerMediaStore.looksLikeProprietaryMp4Codec(h264));
+
+        Path vp9 = tempDir.resolve("vp9.mp4");
+        byte[] vp09 = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0, 0, 'v', 'p', '0', '9'};
+        Files.write(vp9, vp09);
+        assertFalse(ServerMediaStore.looksLikeProprietaryMp4Codec(vp9));
+    }
 }

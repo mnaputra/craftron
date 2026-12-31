@@ -174,7 +174,21 @@
   });
 
   video.addEventListener('error', () => {
-    showStatus('ERROR', 'Failed to play video: ' + mediaId, 'Check /media/' + mediaId + ' on the server');
+    const err = video.error;
+    const code = err ? err.code : 0;
+    if (code === 4 || code === 3) {
+      showStatus('UNSUPPORTED CODEC',
+        'Cannot decode video: ' + mediaId,
+        'JCEF Chromium supports WebM (VP8/VP9/AV1 + Opus) or MP4 (VP9/AV1 + Opus), not H.264/AAC.');
+    } else if (code === 2) {
+      showStatus('NETWORK ERROR',
+        'Network error loading: ' + mediaId,
+        'Check server mediaHttpPort reachability.');
+    } else {
+      showStatus('ERROR',
+        'Failed to play video: ' + mediaId,
+        'MediaError code ' + (err ? err.code : 'unknown'));
+    }
   });
 
   document.addEventListener('visibilitychange', () => {

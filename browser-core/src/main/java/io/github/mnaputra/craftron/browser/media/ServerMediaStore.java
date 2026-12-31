@@ -11,10 +11,14 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -41,6 +45,13 @@ public final class ServerMediaStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Pattern VALID_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
+    private static final int CODEC_SCAN_BYTES = 64 * 1024;
+    private static final byte[][] PROPRIETARY_MP4_MARKERS = {
+            "avc1".getBytes(StandardCharsets.US_ASCII),
+            "avc3".getBytes(StandardCharsets.US_ASCII),
+            "hev1".getBytes(StandardCharsets.US_ASCII),
+            "hvc1".getBytes(StandardCharsets.US_ASCII)
+    };
     private static final HexFormat HEX = HexFormat.of();
 
     private final Path rootDir;
@@ -136,6 +147,7 @@ public final class ServerMediaStore {
                 if (actualSize == asset.sizeBytes() && actualSize > 0 && actualSize <= maxFileBytes) {
                     next.put(asset.id(), asset);
                     byFileName.put(asset.fileName(), asset);
+                    warnIfProprietaryMp4(asset.id(), asset.fileName(), asset.mimeType(), file);
                 }
             }
 
@@ -201,6 +213,7 @@ public final class ServerMediaStore {
                     MediaAsset asset = new MediaAsset(id, sha256, type.mimeType(), ext, size, mtime, "filesystem");
                     next.put(id, asset);
                     runningTotal += size;
+                    warnIfProprietaryMp4(id, actualFileName, type.mimeType(), file);
                 }
             }
 
@@ -286,6 +299,7 @@ public final class ServerMediaStore {
                         id, sha256, type.mimeType(), type.extension(), written, System.currentTimeMillis(), uploadedBy);
                 assets.put(id, asset);
                 writeManifestFile();
+                warnIfProprietaryMp4(id, asset.fileName(), asset.mimeType(), target);
                 return asset;
             }
         } finally {
@@ -439,6 +453,64 @@ public final class ServerMediaStore {
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    private static void warnIfProprietaryMp4(String id, String fileName, String mimeType, Path file) {
+        if (MediaType.MP4.mimeType().equalsIgnoreCase(mimeType) && looksLikeProprietaryMp4Codec(file)) {
+            LOGGER.warn("Media asset '{}' ({}) uses H.264/HEVC which open-source JCEF Chromium cannot decode; "
+                    + "re-encode to WebM (VP9/AV1 + Opus) for in-game playback.", id, fileName);
+        }
+    }
+
+    static boolean looksLikeProprietaryMp4Codec(Path file) {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            long size = channel.size();
+            if (size <= 0) {
+                return false;
+            }
+            int headLen = (int) Math.min(CODEC_SCAN_BYTES, size);
+            byte[] head = new byte[headLen];
+            readFully(channel, 0L, head);
+            if (containsAnyMarker(head)) {
+                return true;
+            }
+            if (size > CODEC_SCAN_BYTES) {
+                int tailLen = (int) Math.min(CODEC_SCAN_BYTES, size - headLen);
+                byte[] tail = new byte[tailLen];
+                readFully(channel, size - tailLen, tail);
+                return containsAnyMarker(tail);
+            }
+            return false;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private static void readFully(FileChannel channel, long position, byte[] target) throws IOException {
+        ByteBuffer buffer = ByteBuffer.wrap(target);
+        long pos = position;
+        while (buffer.hasRemaining()) {
+            int n = channel.read(buffer, pos);
+            if (n < 0) {
+                break;
+            }
+            pos += n;
+        }
+    }
+
+    private static boolean containsAnyMarker(byte[] data) {
+        for (byte[] marker : PROPRIETARY_MP4_MARKERS) {
+            outer:
+            for (int i = 0; i <= data.length - marker.length; i++) {
+                for (int j = 0; j < marker.length; j++) {
+                    if (data[i + j] != marker[j]) {
+                        continue outer;
+                    }
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int readHeader(Path file, byte[] header) throws IOException {

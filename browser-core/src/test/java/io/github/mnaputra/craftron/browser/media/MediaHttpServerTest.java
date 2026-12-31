@@ -157,6 +157,7 @@ class MediaHttpServerTest {
             assertTrue(player.headers().firstValue("Content-Type").orElse("").contains("text/html"));
             assertTrue(player.body().contains("<video"));
             assertTrue(player.body().contains("/media/clock"));
+            assertTrue(player.body().contains("UNSUPPORTED CODEC"));
 
             var unknown = client.send(HttpRequest.newBuilder(URI.create(base + "/player/unknown.html")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
