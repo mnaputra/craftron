@@ -69,7 +69,8 @@ Most web-display mods for Minecraft fall behind when Mojang ships new versions b
 | **M3: Spatial Audio & Budget** | `0.3.1` | Released | Distance fade & stereo pan, per-screen volume/mute, adaptive FPS, max active browser budget, pause-menu suspend & double-buffered pixels |
 | **M4: Multiplayer & Redstone** | `0.4.2` | Released | 2-way URL/playback/scroll sync (Mode A), ad isolation, SSRF & domain rules, permissions, Redstone, 1–15 presets, multi-instance profile lock & unfocused FPS/resource diagnostics |
 | **M5: Curved & Corner Screens** | `0.5.2` | Released | Self-fitting curved panel for round/sharp outer corners, inner corners, curves & pillars with one continuous page, accurate hover/click/scroll & crisp resize |
-| **M6: Host Streaming (Mode B)** | `0.6.0` | Planned | Optional single-browser VP8/Opus host-relay streaming over a dedicated port (follows standalone spike) |
+| **M6: Host Streaming (Mode B)** | `0.6.6` | Released (Experimental) | Optional opt-in single-browser VP8/Opus screen-share mode over a dedicated relay port (experimental; disabled by default) |
+| **M7: Media Signage & Synced Cinema** | `0.7.0` | Planned | Server-hosted billboards (native image/GIF/slideshow without Chromium + HTTP Range cached video) & lightweight Synced Cinema Web Player (HLS/MP4/Jellyfin/YouTube) |
 
 ---
 
@@ -158,7 +159,7 @@ Craftron follows [Semantic Versioning 2.0.0](https://semver.org/) and [Keep a Ch
 - `develop` is the active integration branch
 - `feat/*` and `fix/*` target `develop` via PRs
 
-More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md)
+More docs: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md) · [docs/M7_MEDIA_AND_CINEMA_ROADMAP.md](docs/M7_MEDIA_AND_CINEMA_ROADMAP.md)
 
 ---
 

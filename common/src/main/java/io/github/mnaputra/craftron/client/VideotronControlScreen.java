@@ -227,22 +227,25 @@ public class VideotronControlScreen extends Screen {
                                 CraftronServices.PLATFORM.sendToServer(new StreamActionPayload(controllerPos, action, epoch));
                                 onClose();
                             })
-                            .bounds(left + 14, top + 170, halfW, 20)
+                            .bounds(left + 14, top + 170, modeBActive ? halfW : innerW, 20)
+                            .tooltip(Tooltip.create(Component.translatable("screen.craftron.videotron.mode_b_tooltip")))
                             .build()
             );
-            this.addRenderableWidget(
-                    Button.builder(Component.translatable(isHost
-                                    ? "screen.craftron.videotron.yield_host"
-                                    : "screen.craftron.videotron.take_host"), btn -> {
-                                StreamActionPayload.Action action = isHost
-                                        ? StreamActionPayload.Action.YIELD_HOST
-                                        : StreamActionPayload.Action.TAKE_HOST;
-                                CraftronServices.PLATFORM.sendToServer(new StreamActionPayload(controllerPos, action, epoch));
-                                onClose();
-                            })
-                            .bounds(left + 20 + halfW, top + 170, halfW, 20)
-                            .build()
-            );
+            if (modeBActive) {
+                this.addRenderableWidget(
+                        Button.builder(Component.translatable(isHost
+                                        ? "screen.craftron.videotron.yield_host"
+                                        : "screen.craftron.videotron.take_host"), btn -> {
+                                    StreamActionPayload.Action action = isHost
+                                            ? StreamActionPayload.Action.YIELD_HOST
+                                            : StreamActionPayload.Action.TAKE_HOST;
+                                    CraftronServices.PLATFORM.sendToServer(new StreamActionPayload(controllerPos, action, epoch));
+                                    onClose();
+                                })
+                                .bounds(left + 20 + halfW, top + 170, halfW, 20)
+                                .build()
+                );
+            }
             applyY = top + 196;
             if (modeBActiveAtOpen) {
                 this.addRenderableWidget(
@@ -369,7 +372,7 @@ public class VideotronControlScreen extends Screen {
                     stream.hostName(),
                     stream.quality().label()
             );
-            statusColor = 0xFF4ADE80;
+            statusColor = 0xFFFBBF24;
         } else {
             BrowserEngine engine = manager.engine();
             statusText = Component.translatable(

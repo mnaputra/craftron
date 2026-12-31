@@ -69,7 +69,8 @@ Banyak mod browser di Minecraft berhenti terurus setiap kali versi game naik kar
 | **M3: Audio Spasial & Budget** | `0.3.1` | Dirilis | Redaman jarak & stereo pan, volume/mute per layar, FPS adaptif, batas Chromium aktif, jeda menu pause & pixel pipeline double-buffered |
 | **M4: Multiplayer & Redstone** | `0.4.2` | Dirilis | Sync URL/video/scroll 2 arah (Mode A), isolasi iklan, proteksi SSRF/domain, hak akses, Redstone, preset 1–15, kunci profil & throttling unfocused/log resource |
 | **M5: Layar Lengkung & Sudut** | `0.5.2` | Dirilis | Panel lengkung yang menyesuaikan bentuk sendiri untuk sudut luar bulat/tajam, sudut dalam, lengkungan & pilar, satu halaman menyambung, hover/klik/scroll & resize akurat |
-| **M6: Host Streaming (Mode B)** | `0.6.0` | Rencana | Mode opsional streaming 1 browser VP8/Opus lewat host-relay & port khusus (setelah uji spike) |
+| **M6: Host Streaming (Mode B)** | `0.6.6` | Dirilis (Eksperimental) | Mode opt-in opsional streaming 1 browser VP8/Opus lewat relay port khusus (eksperimental; nonaktif secara default) |
+| **M7: Media Signage & Synced Cinema** | `0.7.0` | Rencana | Baliho server-hosted (gambar/GIF/slideshow native tanpa Chromium + video HTTP Range ber-cache) & Synced Cinema Web Player ringan (HLS/MP4/Jellyfin/YouTube) |
 
 ---
 
@@ -158,7 +159,7 @@ Craftron mengikuti [Semantic Versioning 2.0.0](https://semver.org/) dan [Keep a 
 - `develop`: branch integrasi utama
 - `feat/*` dan `fix/*`: branch fitur/perbaikan yang di-PR ke `develop`
 
-Dokumen terkait: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md)
+Dokumen terkait: [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [AGENTS.md](AGENTS.md) · [docs/AGENT_HANDOVER.md](docs/AGENT_HANDOVER.md) · [docs/QA_CHECKLIST_M5.md](docs/QA_CHECKLIST_M5.md) · [docs/M7_MEDIA_AND_CINEMA_ROADMAP.md](docs/M7_MEDIA_AND_CINEMA_ROADMAP.md)
 
 ---
 
