@@ -178,7 +178,7 @@ socket.onmessage = async event => {
   recv++;
   if (firstRecvAt === 0) firstRecvAt = performance.now();
   try {
-    if (encoder && encoder.state === 'configured' && encoder.encodeQueueSize < 3) {
+    if (encoder && encoder.state === 'configured' && encoder.encodeQueueSize < 3 && socket.bufferedAmount < 524288) {
       const expected = HEADER + width * height + 2 * ((width + 1) >> 1) * ((height + 1) >> 1);
       if (buf.byteLength < expected) {
         throw new Error('short frame ' + buf.byteLength + ' < ' + expected);

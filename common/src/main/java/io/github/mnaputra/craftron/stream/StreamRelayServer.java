@@ -74,10 +74,16 @@ public final class StreamRelayServer implements AutoCloseable {
 
     /**
      * Authorizes a screen for Mode B streaming at {@code hostEpoch} with {@code authToken}.
-     * Replaces any older epoch and closes stale sockets cleanly.
+     * Re-registering the same {@code (hostEpoch, authToken)} (e.g. during in-place quality step-down) is a no-op
+     * that preserves active host and viewer sockets. Replaces any older epoch and closes stale sockets cleanly.
      */
     public boolean registerSession(String screenKey, int hostEpoch, String authToken) {
-        if (!channels.containsKey(screenKey) && channels.size() >= maxHostedScreens) {
+        ScreenChannel existing = channels.get(screenKey);
+        if (existing != null && !existing.closed
+                && existing.hostEpoch == hostEpoch && existing.authToken.equals(authToken)) {
+            return true;
+        }
+        if (existing == null && channels.size() >= maxHostedScreens) {
             return false;
         }
         ScreenChannel previous = channels.put(screenKey, new ScreenChannel(screenKey, hostEpoch, authToken));
@@ -303,8 +309,7 @@ public final class StreamRelayServer implements AutoCloseable {
                 h.closeQuietly();
             }
             for (ViewerConn v : viewers) {
-                v.offer(new Goodbye(reason));
-                v.close();
+                v.closeWithGoodbye(reason);
             }
             viewers.clear();
             ringBuffer.clear();
@@ -340,6 +345,7 @@ public final class StreamRelayServer implements AutoCloseable {
     private static final class ViewerConn {
         private final Socket socket;
         private final DataOutputStream out;
+        private final Object writeLock = new Object();
         private final ArrayDeque<Frame> queue = new ArrayDeque<>();
         volatile boolean closed;
 
@@ -374,11 +380,36 @@ public final class StreamRelayServer implements AutoCloseable {
                         next = queue.pollFirst();
                     }
                     if (next != null) {
-                        StreamFrameCodec.write(out, next);
+                        synchronized (writeLock) {
+                            if (closed) {
+                                return;
+                            }
+                            StreamFrameCodec.write(out, next);
+                        }
                     }
                 }
             } catch (IOException | InterruptedException ignored) {
                 close();
+            }
+        }
+
+        void closeWithGoodbye(String reason) {
+            closed = true;
+            synchronized (queue) {
+                queue.clear();
+                queue.notifyAll();
+            }
+            synchronized (writeLock) {
+                try {
+                    StreamFrameCodec.write(out, new Goodbye(reason));
+                } catch (IOException ignored) {
+                    // Best effort
+                }
+            }
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // Best effort
             }
         }
 

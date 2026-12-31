@@ -2,12 +2,18 @@ package io.github.mnaputra.craftron.videotron;
 
 /**
  * How much work a Videotron may cause right now.
+ * <p>
+ * Opening the pause menu ({@code ESC}) keeps media playing in all modes, throttled to {@link #PAUSED_MENU_FPS}
+ * so video remains fluid behind the menu without starving the game.
  *
- * @param mediaPaused   the game is paused: media stops, nothing is uploaded, and spatial audio is not updated
+ * @param mediaPaused   whether page media is forcibly paused (kept {@code false} during pause menu)
  * @param repaintPaused Chromium barely repaints; media keeps playing unless {@code mediaPaused}
  * @param fps           repaint rate while repainting is not paused
  */
 public record DisplayActivity(boolean mediaPaused, boolean repaintPaused, int fps) {
+    /** Frame rate cap while the pause menu ({@code ESC}) is open. */
+    public static final int PAUSED_MENU_FPS = 10;
+
     /**
      * @param outOfSight nobody can see the screen, wherever it is
      * @param maxFps     frame rate cap
@@ -20,10 +26,11 @@ public record DisplayActivity(boolean mediaPaused, boolean repaintPaused, int fp
             int maxFps
     ) {
         int distanceFps = AdaptiveFrameRate.forDistance(distance);
+        int effectiveCap = gamePaused ? Math.min(maxFps, PAUSED_MENU_FPS) : maxFps;
         return new DisplayActivity(
-                gamePaused,
-                gamePaused || !powered || outOfSight || distanceFps == AdaptiveFrameRate.PAUSED_FPS,
-                Math.min(distanceFps, maxFps)
+                false,
+                !powered || outOfSight || distanceFps == AdaptiveFrameRate.PAUSED_FPS,
+                Math.min(distanceFps, effectiveCap)
         );
     }
 

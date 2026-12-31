@@ -35,6 +35,7 @@ public record CraftronClientConfig(
     public static final CraftronClientConfig DEFAULTS = new CraftronClientConfig(24, 8, 30, 24, 15, 0);
 
     private static final int HIGH_RES_PIXELS = 1280 * 720;
+    private static final int ULTRA_HIGH_RES_PIXELS = 1920 * 1080;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String KEY_AUDIO_RADIUS = "audioRadius";
@@ -58,8 +59,12 @@ public record CraftronClientConfig(
      */
     public int maxFps(VideotronResolution resolution, boolean windowFocused) {
         int cap = maxRenderFps;
-        if (resolution.width() * resolution.height() > HIGH_RES_PIXELS) {
+        int pixels = resolution.width() * resolution.height();
+        if (pixels > HIGH_RES_PIXELS) {
             cap = Math.min(cap, maxRenderFpsHighRes);
+        }
+        if (pixels > ULTRA_HIGH_RES_PIXELS) {
+            cap = Math.min(cap, Math.min(maxRenderFpsHighRes, 20));
         }
         return windowFocused ? cap : Math.min(cap, unfocusedRenderFps);
     }

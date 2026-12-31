@@ -8,7 +8,8 @@ public enum VideotronResolution {
     HD_1280x720(1280, 720, "1280x720 (HD)"),
     FHD_1920x1080(1920, 1080, "1920x1080 (Full HD)"),
     SQUARE_1024(1024, 1024, "1024x1024 (1:1)"),
-    ULTRAWIDE_1680x720(1680, 720, "1680x720 (21:9)");
+    ULTRAWIDE_1680x720(1680, 720, "1680x720 (21:9)"),
+    QHD_2560x1440(2560, 1440, "2560x1440 (1440p Exp)");
 
     private final int width;
     private final int height;
