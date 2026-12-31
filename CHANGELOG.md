@@ -9,7 +9,15 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added
+- **Experimental `1080p` / `1440p` & Mode B Quality Selector (`VideotronResolution`, `StreamQuality`, `VideotronControlScreen`, `CraftronServerConfig`, `CraftronClientConfig`):** Added `2560x1440 (1440p Exp)` to Mode A (capped safely at `<= 20 FPS`), added `1080p30 (Exp)` and `1440p30 (Exp)` tiers to Mode B with full step-down ladder (`1440p30 → 1080p30 → 720p30 → 480p30 → 480p15`), raised `maxStreamBitrateKbps` clamp to `8000`, and added a live **Stream Quality** selector button in the Remote GUI when Mode B is active (`StreamActionPayload.Action.SET_QUALITY`).
+
+### Changed
+- **Unpaused Video Playback (`DisplayActivity`, `VideotronClientManager`):** Opening the pause menu (`ESC`) no longer stops video or audio in Mode A or Mode B; playback continues smoothly throttled at `10 FPS`, and Mode B hosts keep sending heartbeats so pausing never triggers failover timeout.
+
 ### Fixed
+- **Mode B Host & Viewer Click Coordinates (`VideotronClientManager`, `VideotronInteractionManager`):** Project crosshair hover, clicks, and scrolling onto the active Mode B stream viewport (`stream.quality()`) instead of the Mode A controller resolution preset, and clamp incoming host relay coordinates to the active host viewport.
+- **Mode B Host Stutter & Viewer Flow (`HostStreamPublisher`, `encoder.html`, `ViewerStreamSurface`, `viewer.html`):** Skip redundant BGRA→I420 conversions while encoder is saturated (`inFlight >= MAX_IN_FLIGHT`), relax `audioInjectLoop` polling to `2500 ms` after audio is tapped, guard `encoder.html` against loopback socket backlog (`bufferedAmount < 524288`), reuse `ViewerStreamSurface` WebSocket send buffer, and coalesce `viewer.html` frame flushing with a bounded 4-frame queue.
 - **Mode B Step-Down Relay Disconnect (`StreamRelayServer`):** Keep active host and viewer TCP relay sockets alive when `registerSession` is called again with an unchanged `(hostEpoch, authToken)` during in-place quality step-down (`720p30 → 480p30 → 480p15`), preventing `"New host epoch"` disconnects that froze viewers on the first `720p` frame.
 
 ### Planned

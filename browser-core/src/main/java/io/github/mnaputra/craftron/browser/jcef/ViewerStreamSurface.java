@@ -66,6 +66,7 @@ final class ViewerStreamSurface implements BrowserSurface {
     private volatile boolean loggedFirstAudio;
 
     private int[] bgraIntScratch;
+    private ByteBuffer wsSendScratch = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN);
     private float sentGain = -1f;
     private float sentPan = 0f;
 
@@ -190,7 +191,7 @@ final class ViewerStreamSurface implements BrowserSurface {
                     if (v.keyframe()) {
                         lastKeyframeRxNanos = System.nanoTime();
                     }
-                    ByteBuffer payload = ByteBuffer.allocate(16 + v.data().length).order(ByteOrder.LITTLE_ENDIAN)
+                    ByteBuffer payload = ensureSendScratch(16 + v.data().length)
                             .put((byte) 1)
                             .put((byte) (v.keyframe() ? 1 : 0))
                             .putShort((short) 0)
@@ -215,7 +216,7 @@ final class ViewerStreamSurface implements BrowserSurface {
                         LOGGER.info("Mode B viewer received first Opus audio packet ({} bytes, {} Hz, {} ch)",
                                 a.data().length, a.sampleRate(), a.channels());
                     }
-                    ByteBuffer payload = ByteBuffer.allocate(16 + a.data().length).order(ByteOrder.LITTLE_ENDIAN)
+                    ByteBuffer payload = ensureSendScratch(16 + a.data().length)
                             .put((byte) 2)
                             .put((byte) 1)
                             .putShort((short) 0)
@@ -237,6 +238,15 @@ final class ViewerStreamSurface implements BrowserSurface {
             }
             default -> {}
         }
+    }
+
+    private ByteBuffer ensureSendScratch(int needed) {
+        if (wsSendScratch.capacity() < needed) {
+            int grown = Math.max(needed, wsSendScratch.capacity() * 2);
+            wsSendScratch = ByteBuffer.allocate(grown).order(ByteOrder.LITTLE_ENDIAN);
+        }
+        wsSendScratch.clear();
+        return wsSendScratch;
     }
 
     private void requestKeyframeNow() {

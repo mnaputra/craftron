@@ -11,6 +11,7 @@ socket.binaryType = 'arraybuffer';
 const HEADER = 12; // int seq, int width, int height
 let offset = Infinity;
 let waiting = [];
+let flushTimer = 0;
 let posting = 0;
 const spareBySize = new Map();
 const seqByTs = new Map();
@@ -23,11 +24,24 @@ onunhandledrejection = ev => { lastErr = 'rejection: ' + String(ev.reason); repo
 
 let lastVideoConfig = null;
 let needKey = true;
+function scheduleFlush() {
+  if (flushTimer || !waiting.length) return;
+  const delay = Math.max(0, due(waiting[0].timestamp) - performance.now());
+  flushTimer = setTimeout(() => {
+    flushTimer = 0;
+    flushVideo();
+    scheduleFlush();
+  }, delay);
+}
+
 function createVideoDecoder() {
   return new VideoDecoder({
     output(frame) {
+      while (waiting.length >= 4) {
+        waiting.shift().close();
+      }
       waiting.push(frame);
-      setTimeout(flushVideo, Math.max(0, due(frame.timestamp) - performance.now()));
+      scheduleFlush();
     },
     error: e => {
       report({error: 'video: ' + e});
@@ -146,6 +160,7 @@ socket.onmessage = event => {
       offset = Infinity;
       nextAudioStart = 0;
       needKey = true;
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
       while (waiting.length) waiting.shift().close();
     }
     return;

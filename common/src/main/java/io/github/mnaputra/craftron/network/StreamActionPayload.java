@@ -21,7 +21,8 @@ public record StreamActionPayload(
         YIELD_HOST,
         HOST_HEARTBEAT,
         HOST_STEP_DOWN,
-        REQUEST_STATE;
+        REQUEST_STATE,
+        SET_QUALITY;
 
         public static Action byOrdinal(int ordinal) {
             Action[] values = values();

@@ -139,6 +139,21 @@ public final class VideotronClientManager {
         return streamSessions.get(controllerPos);
     }
 
+    /**
+     * Returns the active viewport dimensions {@code [width, height]} for a Videotron controller.
+     * In Mode B, this reflects the live stream quality tier (e.g. {@code 854x480} after step-down)
+     * rather than the controller's Mode A resolution preset, so clicks and hover map accurately.
+     */
+    public int[] activeViewportSize(LedPanelBlockEntity controller) {
+        SyncStreamSessionPayload stream = streamSessions.get(controller.getBlockPos());
+        if (stream != null && stream.mode() == SyncMode.MODE_B_HOST_STREAM && stream.hostUuid() != null) {
+            StreamQuality q = stream.quality();
+            return new int[]{q.width(), q.height()};
+        }
+        VideotronResolution res = controller.getResolution();
+        return new int[]{res.width(), res.height()};
+    }
+
     public void onStreamSession(SyncStreamSessionPayload payload) {
         BlockPos pos = payload.controllerPos().immutable();
         if (payload.mode() == SyncMode.MODE_B_HOST_STREAM) {
@@ -165,11 +180,15 @@ public final class VideotronClientManager {
         if (surface == null || surface.isClosed()) {
             return;
         }
+        int maxW = Math.max(1, session.appliedHostQuality.width());
+        int maxH = Math.max(1, session.appliedHostQuality.height());
+        int clampedX = Math.clamp(payload.x(), 0, maxW - 1);
+        int clampedY = Math.clamp(payload.y(), 0, maxH - 1);
         switch (payload.kind()) {
-            case MOUSE_MOVE -> surface.sendMouseMove(payload.x(), payload.y());
-            case MOUSE_DOWN -> surface.sendMouseButton(payload.x(), payload.y(), payload.param1(), true, payload.param2());
-            case MOUSE_UP -> surface.sendMouseButton(payload.x(), payload.y(), payload.param1(), false, payload.param2());
-            case MOUSE_WHEEL -> surface.sendMouseWheel(payload.x(), payload.y(), payload.param1() / 100.0);
+            case MOUSE_MOVE -> surface.sendMouseMove(clampedX, clampedY);
+            case MOUSE_DOWN -> surface.sendMouseButton(clampedX, clampedY, payload.param1(), true, payload.param2());
+            case MOUSE_UP -> surface.sendMouseButton(clampedX, clampedY, payload.param1(), false, payload.param2());
+            case MOUSE_WHEEL -> surface.sendMouseWheel(clampedX, clampedY, payload.param1() / 100.0);
             case KEY_DOWN -> surface.sendKeyEvent(payload.param1(), payload.param2(), true);
             case KEY_UP -> surface.sendKeyEvent(payload.param1(), payload.param2(), false);
             case CHAR_TYPED -> surface.sendCharTyped((char) payload.param1());
@@ -355,9 +374,6 @@ public final class VideotronClientManager {
         BlockPos pos = controller.getBlockPos();
         DisplaySession session = sessions.computeIfAbsent(pos.immutable(), DisplaySession::new);
         boolean gamePaused = isGamePaused();
-        if (gamePaused && session.textureResources != null) {
-            return session.textureId; // Keep the last frame; no page or GPU work behind the pause menu
-        }
         session.syncAndUpload(
                 engine,
                 gamePaused,
@@ -628,7 +644,7 @@ public final class VideotronClientManager {
             }
 
             if (activeRole == SurfaceRole.MODE_B_HOST) {
-                if (!gamePaused && now - lastHeartbeatSentMs >= HOST_HEARTBEAT_INTERVAL_MS) {
+                if (now - lastHeartbeatSentMs >= HOST_HEARTBEAT_INTERVAL_MS) {
                     lastHeartbeatSentMs = now;
                     CraftronServices.PLATFORM.sendToServer(
                             new StreamActionPayload(pos, StreamActionPayload.Action.HOST_HEARTBEAT, activeEpoch));

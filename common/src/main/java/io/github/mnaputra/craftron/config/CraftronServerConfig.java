@@ -66,7 +66,7 @@ public record CraftronServerConfig(
         public StreamConfig {
             streamRelayPort = Math.clamp(streamRelayPort, 1024, 65535);
             streamPublicHost = streamPublicHost == null ? "" : streamPublicHost.trim();
-            maxStreamBitrateKbps = Math.clamp(maxStreamBitrateKbps, 300, 6000);
+            maxStreamBitrateKbps = Math.clamp(maxStreamBitrateKbps, 300, 8000);
             maxHostedScreens = Math.clamp(maxHostedScreens, 1, 32);
             defaultStreamQuality = io.github.mnaputra.craftron.stream.StreamQuality
                     .parse(defaultStreamQuality, io.github.mnaputra.craftron.stream.StreamQuality.SD_480P30).label();

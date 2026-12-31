@@ -209,7 +209,7 @@ final class HostStreamPublisher implements HostStreamHandle {
         while (!closed && !hostSurface.isClosed()) {
             try {
                 hostSurface.browser().executeJavaScriptInAllFrames(StreamAudioTapScript.INSTALL, "craftron://stream-audio-tap");
-                Thread.sleep(750);
+                Thread.sleep(audioTapped ? 2500 : 750);
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable ignored) {
@@ -221,6 +221,7 @@ final class HostStreamPublisher implements HostStreamHandle {
     private volatile boolean loggedFirstPaint;
     private volatile boolean loggedFirstPush;
     private volatile boolean loggedFirstAck;
+    private volatile boolean audioTapped;
 
     private void onHostPaint(CefPaintEvent event) {
         if (closed || event.getPopup()) {
@@ -245,8 +246,8 @@ final class HostStreamPublisher implements HostStreamHandle {
             long ptsUs = (nowNanos - epochNanos) / 1000L;
             Rectangle[] dirty = event.getDirtyRects();
             synchronized (frameLock) {
-                // Avoid burning CPU converting extra paints faster than the stream FPS when a fresh frame is already queued
-                if (!firstFrame && fresh && (nowNanos - lastPaintConvertNanos < minIntervalNanos)) {
+                // Avoid burning CPU converting extra paints while encoder is saturated or faster than stream FPS
+                if (!firstFrame && fresh && (inFlight >= MAX_IN_FLIGHT || (nowNanos - lastPaintConvertNanos < minIntervalNanos))) {
                     return;
                 }
                 if (i420.width() != targetW || i420.height() != targetH) {
@@ -457,6 +458,9 @@ final class HostStreamPublisher implements HostStreamHandle {
                 } else if ("none".equals(state)) {
                     LOGGER.debug("Mode B host audio tap state -> none");
                 } else {
+                    if ("tapped".equals(state)) {
+                        audioTapped = true;
+                    }
                     LOGGER.info("Mode B host audio tap state -> {}", state);
                 }
                 return;

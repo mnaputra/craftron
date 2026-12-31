@@ -55,6 +55,7 @@
   "screen.craftron.videotron.take_host": "Ambil Host",
   "screen.craftron.videotron.yield_host": "Lepas Host",
   "screen.craftron.videotron.stream_status": "LIVE • Host: %s • %s",
+  "screen.craftron.videotron.stream_quality": "Kualitas Stream: %s",
   "message.craftron.stream.disabled": "Live streaming Mode B nonaktif di server ini (aktifkan allowModeBStreaming di config/craftron-server.json).",
   "message.craftron.stream.max_screens": "Server ini sudah mencapai batas maksimal layar Mode B aktif.",
   "message.craftron.stream.enabled": "Live stream Mode B dimulai (Host: %s).",

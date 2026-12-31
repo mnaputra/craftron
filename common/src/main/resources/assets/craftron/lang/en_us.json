@@ -55,6 +55,7 @@
   "screen.craftron.videotron.take_host": "Take Host",
   "screen.craftron.videotron.yield_host": "Yield Host",
   "screen.craftron.videotron.stream_status": "LIVE • Host: %s • %s",
+  "screen.craftron.videotron.stream_quality": "Stream Quality: %s",
   "message.craftron.stream.disabled": "Mode B live streaming is disabled on this server (enable allowModeBStreaming in config/craftron-server.json).",
   "message.craftron.stream.max_screens": "This server has reached its maximum number of Mode B hosted screens.",
   "message.craftron.stream.enabled": "Mode B live stream started (Host: %s).",

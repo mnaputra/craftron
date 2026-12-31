@@ -75,14 +75,15 @@ public final class VideotronInteractionManager {
             currentHover = null;
             return;
         }
-        currentHover = new HoverTarget(controller.getBlockPos().immutable(), uv.u(), uv.v(), uv.pixelX(), uv.pixelY());
+        int[] px = projectToActiveViewport(controller, uv);
+        currentHover = new HoverTarget(controller.getBlockPos().immutable(), uv.u(), uv.v(), px[0], px[1]);
 
-        if (uv.pixelX() != lastSentHoverX || uv.pixelY() != lastSentHoverY) {
+        if (px[0] != lastSentHoverX || px[1] != lastSentHoverY) {
             BrowserSurface surface = VideotronClientManager.getInstance().getSurface(controller.getBlockPos());
             if (surface != null) {
-                surface.sendMouseMove(uv.pixelX(), uv.pixelY());
-                lastSentHoverX = uv.pixelX();
-                lastSentHoverY = uv.pixelY();
+                surface.sendMouseMove(px[0], px[1]);
+                lastSentHoverX = px[0];
+                lastSentHoverY = px[1];
             }
         }
     }
@@ -114,10 +115,20 @@ public final class VideotronInteractionManager {
         if (uv == null) {
             return;
         }
+        int[] px = projectToActiveViewport(controller, uv);
         VideotronClientManager.getInstance().notePlayerAction(controller.getBlockPos());
-        surface.sendMouseMove(uv.pixelX(), uv.pixelY());
-        surface.sendMouseButton(uv.pixelX(), uv.pixelY(), 0, true, 1);
-        surface.sendMouseButton(uv.pixelX(), uv.pixelY(), 0, false, 1);
+        surface.sendMouseMove(px[0], px[1]);
+        surface.sendMouseButton(px[0], px[1], 0, true, 1);
+        surface.sendMouseButton(px[0], px[1], 0, false, 1);
+    }
+
+    private static int[] projectToActiveViewport(LedPanelBlockEntity controller, HitUV uv) {
+        int[] vp = VideotronClientManager.getInstance().activeViewportSize(controller);
+        int maxW = Math.max(1, vp[0]);
+        int maxH = Math.max(1, vp[1]);
+        int px = Math.clamp((int) Math.floor(uv.u() * maxW), 0, maxW - 1);
+        int py = Math.clamp((int) Math.floor(uv.v() * maxH), 0, maxH - 1);
+        return new int[]{px, py};
     }
 
     /**

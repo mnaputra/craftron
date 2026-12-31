@@ -9,10 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DisplayActivityTest {
 
     @Test
-    void pausedGameStopsMediaAndRepainting() {
+    void pausedGameKeepsMediaPlayingAtThrottledFps() {
         DisplayActivity paused = DisplayActivity.evaluate(true, true, false, 5, 30);
-        assertTrue(paused.mediaPaused());
-        assertTrue(paused.repaintPaused());
+        assertFalse(paused.mediaPaused());
+        assertFalse(paused.repaintPaused());
+        assertEquals(DisplayActivity.PAUSED_MENU_FPS, paused.fps());
+
+        DisplayActivity pausedLowCap = DisplayActivity.evaluate(true, true, false, 5, 5);
+        assertEquals(5, pausedLowCap.fps());
 
         DisplayActivity resumed = DisplayActivity.evaluate(false, true, false, 5, 30);
         assertEquals(new DisplayActivity(false, false, 30), resumed);
