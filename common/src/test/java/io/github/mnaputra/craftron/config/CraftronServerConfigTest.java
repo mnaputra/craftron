@@ -31,7 +31,9 @@ class CraftronServerConfigTest {
         assertEquals(CraftronServerConfig.DEFAULTS, CraftronServerConfig.load(file));
         String written = Files.readString(file);
         for (String key : List.of("maxScreenWidth", "maxScreenHeight", "requireOpToEditUrl", "allowGuestInteraction",
-                "blockPrivateNetworks", "domainAllowlist", "domainBlocklist")) {
+                "blockPrivateNetworks", "domainAllowlist", "domainBlocklist",
+                "enableMediaSignage", "mediaHttpPort", "mediaPublicBaseUrl",
+                "maxMediaFileMb", "maxTotalMediaMb", "requireOpToUploadMedia", "mediaAdminToken")) {
             assertTrue(written.contains("\"" + key + "\""), key);
         }
         assertEquals(CraftronServerConfig.DEFAULTS, CraftronServerConfig.load(file));
@@ -99,5 +101,37 @@ class CraftronServerConfigTest {
         for (CraftronServerConfig config : List.of(open, fixedPage, closed)) {
             assertTrue(config.mayControl(true) && config.mayEditUrl(true));
         }
+    }
+
+    @Test
+    void readsAndClampsMediaConfigWithBackwardCompatibility() throws IOException {
+        CraftronServerConfig legacy = load("{\"maxScreenWidth\": 12}");
+        assertEquals(CraftronServerConfig.MediaConfig.DEFAULTS, legacy.media());
+        assertTrue(legacy.media().enableMediaSignage());
+        assertEquals(25576, legacy.media().mediaHttpPort());
+        assertEquals(64, legacy.media().maxMediaFileMb());
+        assertEquals(1024, legacy.media().maxTotalMediaMb());
+        String migrated = Files.readString(directory.resolve("craftron-server.json"));
+        assertTrue(migrated.contains("\"maxScreenWidth\": 12"), migrated);
+        assertTrue(migrated.contains("\"enableMediaSignage\": true"), migrated);
+        assertTrue(migrated.contains("\"maxMediaFileMb\": 64"), migrated);
+
+        CraftronServerConfig clamped = load("""
+                {
+                  "enableMediaSignage": false,
+                  "mediaHttpPort": 80,
+                  "mediaPublicBaseUrl": "https://cdn.example.com/media///",
+                  "maxMediaFileMb": 9999,
+                  "maxTotalMediaMb": 100,
+                  "requireOpToUploadMedia": false,
+                  "mediaAdminToken": "  my-token  "
+                }""");
+        assertFalse(clamped.media().enableMediaSignage());
+        assertEquals(1024, clamped.media().mediaHttpPort());
+        assertEquals("https://cdn.example.com/media", clamped.media().mediaPublicBaseUrl());
+        assertEquals(512, clamped.media().maxMediaFileMb());
+        assertEquals(512, clamped.media().maxTotalMediaMb());
+        assertFalse(clamped.media().requireOpToUploadMedia());
+        assertEquals("my-token", clamped.media().mediaAdminToken());
     }
 }

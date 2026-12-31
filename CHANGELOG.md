@@ -9,8 +9,11 @@ and this project strictly adheres to [Semantic Versioning 2.0.0](https://semver.
 
 ## [Unreleased]
 
+### Added
+- **Phase 7A.1 — Server Media Store & HTTP Range Endpoint (`MediaType`, `MediaAsset`, `ByteRange`, `ServerMediaStore`, `MediaHttpServer`, `VideotronMediaServer`, `CraftronServerConfig`):** Added a pure-Java `craftron-media/` disk store with magic-byte MIME validation (`PNG`, `JPEG`, `GIF`, `WEBP`, `MP4`, `WEBM`), SHA-256 hashing, path traversal protection, and per-file/total quotas (`maxMediaFileMb`, `maxTotalMediaMb`), paired with a virtual-thread HTTP/1.1 Range server (`mediaHttpPort`, default `25576`) supporting `206 Partial Content`, `ETag`/`304`, CORS headers, and optional Bearer-token `PUT`/`DELETE` admin endpoints.
+
 ### Planned
-- **Milestone 7 (`0.7.0`):** Media Signage (server-hosted billboards with native image/GIF/slideshow rendering and HTTP Range cached video loops) & Synced Cinema Web Player (HLS/MP4/Jellyfin/YouTube). See [docs/M7_MEDIA_AND_CINEMA_ROADMAP.md](docs/M7_MEDIA_AND_CINEMA_ROADMAP.md).
+- **Milestone 7 (`0.7.0`):** Media Signage (Phase 7A.2–7A.4: client SHA-256 disk cache, native image/GIF/slideshow renderer without Chromium, clock-synced video loops) & Synced Cinema Web Player (Phase 7B). See [docs/M7_MEDIA_AND_CINEMA_ROADMAP.md](docs/M7_MEDIA_AND_CINEMA_ROADMAP.md).
 
 ---
 
