@@ -34,6 +34,10 @@ public final class MediaHttpServer implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger("CraftronMediaHttp");
     private static final int STREAM_CHUNK_BYTES = 64 * 1024;
     private static final String MEDIA_PREFIX = "/media/";
+    private static final String PLAYER_PREFIX = "/player/";
+    private static final String SIGNAGE_VIDEO_PLAYER_FILE = "signage-video.html";
+    private static final String SIGNAGE_VIDEO_PLAYER_RESOURCE = "/craftron/player/signage-video.html";
+    private static final byte[] SIGNAGE_VIDEO_PLAYER_HTML = loadResource(SIGNAGE_VIDEO_PLAYER_RESOURCE);
 
     private final ServerMediaStore store;
     private final int configuredPort;
@@ -58,6 +62,7 @@ public final class MediaHttpServer implements AutoCloseable {
         http.setExecutor(vtExecutor);
         http.createContext("/health", this::handleHealth);
         http.createContext("/media/", this::handleMedia);
+        http.createContext("/player/", this::handlePlayer);
         http.start();
         this.server = http;
         this.executor = vtExecutor;
@@ -69,6 +74,14 @@ public final class MediaHttpServer implements AutoCloseable {
     public int boundPort() {
         HttpServer http = this.server;
         return http != null ? http.getAddress().getPort() : configuredPort;
+    }
+
+    public static String signageVideoPlayerUrl(String baseUrl, String mediaId) {
+        String base = baseUrl == null ? "" : baseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + PLAYER_PREFIX + SIGNAGE_VIDEO_PLAYER_FILE + "?id=" + mediaId;
     }
 
     public boolean isRunning() {
@@ -123,6 +136,19 @@ public final class MediaHttpServer implements AutoCloseable {
                 return;
             }
             String name = path.substring(MEDIA_PREFIX.length());
+            if ("clock".equals(name)) {
+                if (!"GET".equals(method) && !"HEAD".equals(method)) {
+                    sendJson(exchange, 405, errorJson("Method not allowed"));
+                    return;
+                }
+                Headers headers = exchange.getResponseHeaders();
+                addCorsHeaders(headers);
+                headers.set("Cache-Control", "no-store");
+                JsonObject json = new JsonObject();
+                json.addProperty("serverTimeMs", System.currentTimeMillis());
+                sendJson(exchange, 200, json.toString(), "HEAD".equals(method));
+                return;
+            }
             if (ServerMediaStore.MANIFEST_FILE.equals(name)) {
                 if (!"GET".equals(method) && !"HEAD".equals(method)) {
                     sendJson(exchange, 405, errorJson("Method not allowed"));
@@ -148,6 +174,52 @@ public final class MediaHttpServer implements AutoCloseable {
             sendJson(exchange, e.statusCode(), errorJson(e.getMessage()));
         } catch (IOException e) {
             LOGGER.debug("MediaHttpServer I/O error on {}: {}", exchange.getRequestURI(), e.getMessage());
+        }
+    }
+
+    private void handlePlayer(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            String method = exchange.getRequestMethod().toUpperCase(java.util.Locale.ROOT);
+            if ("OPTIONS".equals(method)) {
+                sendCorsPreflight(exchange, "GET, HEAD, OPTIONS");
+                return;
+            }
+            if (!"GET".equals(method) && !"HEAD".equals(method)) {
+                sendJson(exchange, 405, errorJson("Method not allowed"));
+                return;
+            }
+            String path = exchange.getRequestURI().getPath();
+            String name = path.startsWith(PLAYER_PREFIX) ? path.substring(PLAYER_PREFIX.length()) : "";
+            if (!SIGNAGE_VIDEO_PLAYER_FILE.equals(name)) {
+                sendJson(exchange, 404, errorJson("Player page not found"));
+                return;
+            }
+            Headers headers = exchange.getResponseHeaders();
+            addCorsHeaders(headers);
+            headers.set("Content-Type", "text/html; charset=utf-8");
+            headers.set("Cache-Control", "public, max-age=300");
+            if ("HEAD".equals(method)) {
+                headers.set("Content-Length", Integer.toString(SIGNAGE_VIDEO_PLAYER_HTML.length));
+                exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+            exchange.sendResponseHeaders(200, SIGNAGE_VIDEO_PLAYER_HTML.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(SIGNAGE_VIDEO_PLAYER_HTML);
+            }
+        } catch (IOException e) {
+            LOGGER.debug("MediaHttpServer I/O error on {}: {}", exchange.getRequestURI(), e.getMessage());
+        }
+    }
+
+    private static byte[] loadResource(String resourcePath) {
+        try (InputStream in = MediaHttpServer.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                throw new IllegalStateException("Missing embedded resource: " + resourcePath);
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to load embedded resource: " + resourcePath, e);
         }
     }
 
