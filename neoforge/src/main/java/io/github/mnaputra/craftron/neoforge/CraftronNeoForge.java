@@ -8,6 +8,7 @@ import io.github.mnaputra.craftron.block.LedPanelBlockEntity;
 import io.github.mnaputra.craftron.item.VideotronRemoteItem;
 import io.github.mnaputra.craftron.neoforge.client.CraftronNeoForgeClient;
 import io.github.mnaputra.craftron.network.CraftronNetwork;
+import io.github.mnaputra.craftron.network.VideotronMediaServer;
 import io.github.mnaputra.craftron.network.VideotronServer;
 import io.github.mnaputra.craftron.network.VideotronStreamServer;
 import io.github.mnaputra.craftron.registry.CraftronRegistry;
@@ -102,10 +103,14 @@ public final class CraftronNeoForge {
                 VideotronStreamServer.onPlayerDisconnect(player);
             }
         });
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) ->
-                VideotronStreamServer.onServerStarted(event.getServer()));
-        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) ->
-                VideotronStreamServer.onServerStopping());
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+            VideotronStreamServer.onServerStarted(event.getServer());
+            VideotronMediaServer.onServerStarted(event.getServer());
+        });
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
+            VideotronMediaServer.onServerStopping();
+            VideotronStreamServer.onServerStopping();
+        });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
                 VideotronStreamServer.onServerTick(event.getServer()));
         if (dist == Dist.CLIENT) {

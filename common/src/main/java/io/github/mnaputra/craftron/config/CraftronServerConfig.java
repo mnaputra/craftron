@@ -32,8 +32,38 @@ public record CraftronServerConfig(
         boolean requireOpToEditUrl,
         boolean allowGuestInteraction,
         NavigationRules navigation,
-        StreamConfig stream
+        StreamConfig stream,
+        MediaConfig media
 ) {
+    public record MediaConfig(
+            boolean enableMediaSignage,
+            int mediaHttpPort,
+            String mediaPublicBaseUrl,
+            int maxMediaFileMb,
+            int maxTotalMediaMb,
+            boolean requireOpToUploadMedia,
+            String mediaAdminToken
+    ) {
+        public static final int DEFAULT_HTTP_PORT = 25576;
+        public static final int DEFAULT_MAX_FILE_MB = 64;
+        public static final int DEFAULT_MAX_TOTAL_MB = 1024;
+
+        public static final MediaConfig DEFAULTS = new MediaConfig(
+                true, DEFAULT_HTTP_PORT, "", DEFAULT_MAX_FILE_MB, DEFAULT_MAX_TOTAL_MB, true, "");
+
+        public MediaConfig {
+            mediaHttpPort = Math.clamp(mediaHttpPort, 1024, 65535);
+            String base = mediaPublicBaseUrl == null ? "" : mediaPublicBaseUrl.trim();
+            while (base.endsWith("/")) {
+                base = base.substring(0, base.length() - 1);
+            }
+            mediaPublicBaseUrl = base;
+            maxMediaFileMb = Math.clamp(maxMediaFileMb, 1, 512);
+            maxTotalMediaMb = Math.clamp(Math.max(maxTotalMediaMb, maxMediaFileMb), 64, 16384);
+            mediaAdminToken = mediaAdminToken == null ? "" : mediaAdminToken.trim();
+        }
+    }
+
     public record StreamConfig(
             boolean allowModeBStreaming,
             int streamRelayPort,
@@ -74,7 +104,8 @@ public record CraftronServerConfig(
     }
 
     public static final CraftronServerConfig DEFAULTS = new CraftronServerConfig(
-            MultiblockSolver.MAX_WIDTH, MultiblockSolver.MAX_HEIGHT, false, true, NavigationRules.DEFAULTS, StreamConfig.DEFAULTS);
+            MultiblockSolver.MAX_WIDTH, MultiblockSolver.MAX_HEIGHT, false, true,
+            NavigationRules.DEFAULTS, StreamConfig.DEFAULTS, MediaConfig.DEFAULTS);
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String KEY_MAX_SCREEN_WIDTH = "maxScreenWidth";
@@ -91,6 +122,13 @@ public record CraftronServerConfig(
     private static final String KEY_MAX_HOSTED_SCREENS = "maxHostedScreens";
     private static final String KEY_ALLOW_MODE_B_REMOTE_INPUT = "allowModeBRemoteInput";
     private static final String KEY_DEFAULT_STREAM_QUALITY = "defaultStreamQuality";
+    private static final String KEY_ENABLE_MEDIA_SIGNAGE = "enableMediaSignage";
+    private static final String KEY_MEDIA_HTTP_PORT = "mediaHttpPort";
+    private static final String KEY_MEDIA_PUBLIC_BASE_URL = "mediaPublicBaseUrl";
+    private static final String KEY_MAX_MEDIA_FILE_MB = "maxMediaFileMb";
+    private static final String KEY_MAX_TOTAL_MEDIA_MB = "maxTotalMediaMb";
+    private static final String KEY_REQUIRE_OP_TO_UPLOAD_MEDIA = "requireOpToUploadMedia";
+    private static final String KEY_MEDIA_ADMIN_TOKEN = "mediaAdminToken";
 
     private static volatile CraftronServerConfig instance;
 
@@ -101,13 +139,27 @@ public record CraftronServerConfig(
             boolean allowGuestInteraction,
             NavigationRules navigation
     ) {
-        this(maxScreenWidth, maxScreenHeight, requireOpToEditUrl, allowGuestInteraction, navigation, StreamConfig.DEFAULTS);
+        this(maxScreenWidth, maxScreenHeight, requireOpToEditUrl, allowGuestInteraction, navigation,
+                StreamConfig.DEFAULTS, MediaConfig.DEFAULTS);
+    }
+
+    public CraftronServerConfig(
+            int maxScreenWidth,
+            int maxScreenHeight,
+            boolean requireOpToEditUrl,
+            boolean allowGuestInteraction,
+            NavigationRules navigation,
+            StreamConfig stream
+    ) {
+        this(maxScreenWidth, maxScreenHeight, requireOpToEditUrl, allowGuestInteraction, navigation,
+                stream, MediaConfig.DEFAULTS);
     }
 
     public CraftronServerConfig {
         maxScreenWidth = Math.clamp(maxScreenWidth, 1, MultiblockSolver.MAX_WIDTH);
         maxScreenHeight = Math.clamp(maxScreenHeight, 1, MultiblockSolver.MAX_HEIGHT);
         stream = stream == null ? StreamConfig.DEFAULTS : stream;
+        media = media == null ? MediaConfig.DEFAULTS : media;
     }
 
     public static CraftronServerConfig get() {
@@ -152,6 +204,15 @@ public record CraftronServerConfig(
                     booleanOr(json, KEY_ALLOW_MODE_B_REMOTE_INPUT, StreamConfig.DEFAULTS.allowModeBRemoteInput()),
                     json.has(KEY_DEFAULT_STREAM_QUALITY) ? json.get(KEY_DEFAULT_STREAM_QUALITY).getAsString() : StreamConfig.DEFAULT_STREAM_QUALITY
             );
+            MediaConfig mediaConfig = new MediaConfig(
+                    booleanOr(json, KEY_ENABLE_MEDIA_SIGNAGE, MediaConfig.DEFAULTS.enableMediaSignage()),
+                    json.has(KEY_MEDIA_HTTP_PORT) ? json.get(KEY_MEDIA_HTTP_PORT).getAsInt() : MediaConfig.DEFAULT_HTTP_PORT,
+                    json.has(KEY_MEDIA_PUBLIC_BASE_URL) ? json.get(KEY_MEDIA_PUBLIC_BASE_URL).getAsString() : "",
+                    json.has(KEY_MAX_MEDIA_FILE_MB) ? json.get(KEY_MAX_MEDIA_FILE_MB).getAsInt() : MediaConfig.DEFAULT_MAX_FILE_MB,
+                    json.has(KEY_MAX_TOTAL_MEDIA_MB) ? json.get(KEY_MAX_TOTAL_MEDIA_MB).getAsInt() : MediaConfig.DEFAULT_MAX_TOTAL_MB,
+                    booleanOr(json, KEY_REQUIRE_OP_TO_UPLOAD_MEDIA, MediaConfig.DEFAULTS.requireOpToUploadMedia()),
+                    json.has(KEY_MEDIA_ADMIN_TOKEN) ? json.get(KEY_MEDIA_ADMIN_TOKEN).getAsString() : ""
+            );
             return new CraftronServerConfig(
                     json.has(KEY_MAX_SCREEN_WIDTH) ? json.get(KEY_MAX_SCREEN_WIDTH).getAsInt() : DEFAULTS.maxScreenWidth,
                     json.has(KEY_MAX_SCREEN_HEIGHT) ? json.get(KEY_MAX_SCREEN_HEIGHT).getAsInt() : DEFAULTS.maxScreenHeight,
@@ -162,7 +223,8 @@ public record CraftronServerConfig(
                             strings(json, KEY_DOMAIN_ALLOWLIST),
                             strings(json, KEY_DOMAIN_BLOCKLIST)
                     ),
-                    streamConfig
+                    streamConfig,
+                    mediaConfig
             );
         } catch (IOException | JsonParseException | UnsupportedOperationException | IllegalStateException
                  | ClassCastException | NumberFormatException e) {
@@ -210,6 +272,13 @@ public record CraftronServerConfig(
         json.addProperty(KEY_MAX_HOSTED_SCREENS, stream.maxHostedScreens());
         json.addProperty(KEY_ALLOW_MODE_B_REMOTE_INPUT, stream.allowModeBRemoteInput());
         json.addProperty(KEY_DEFAULT_STREAM_QUALITY, stream.defaultStreamQuality());
+        json.addProperty(KEY_ENABLE_MEDIA_SIGNAGE, media.enableMediaSignage());
+        json.addProperty(KEY_MEDIA_HTTP_PORT, media.mediaHttpPort());
+        json.addProperty(KEY_MEDIA_PUBLIC_BASE_URL, media.mediaPublicBaseUrl());
+        json.addProperty(KEY_MAX_MEDIA_FILE_MB, media.maxMediaFileMb());
+        json.addProperty(KEY_MAX_TOTAL_MEDIA_MB, media.maxTotalMediaMb());
+        json.addProperty(KEY_REQUIRE_OP_TO_UPLOAD_MEDIA, media.requireOpToUploadMedia());
+        json.addProperty(KEY_MEDIA_ADMIN_TOKEN, media.mediaAdminToken());
         return GSON.toJson(json);
     }
 
