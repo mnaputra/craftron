@@ -156,6 +156,20 @@ public final class HostElection {
     }
 
     /**
+     * Manually sets the active Mode B stream quality tier without changing {@code hostEpoch} or resetting sockets.
+     *
+     * @return {@code true} if quality changed
+     */
+    public synchronized boolean setQuality(StreamQuality target, long nowMs) {
+        if (mode != SyncMode.MODE_B_HOST_STREAM || hostUuid == null || target == null || quality == target) {
+            return false;
+        }
+        quality = target;
+        lastHeartbeatMs = nowMs;
+        return true;
+    }
+
+    /**
      * Checks whether the current host timed out; if so, elects the next candidate or falls back to Mode A.
      *
      * @return {@code true} if failover or fallback happened

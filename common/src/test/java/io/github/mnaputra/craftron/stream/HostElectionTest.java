@@ -95,12 +95,36 @@ class HostElectionTest {
         assertTrue(clamped.stream().allowModeBStreaming());
         assertEquals(65535, clamped.stream().streamRelayPort());
         assertEquals("play.example.com", clamped.stream().streamPublicHost());
-        assertEquals(6000, clamped.stream().maxStreamBitrateKbps());
+        assertEquals(8000, clamped.stream().maxStreamBitrateKbps());
         assertEquals(32, clamped.stream().maxHostedScreens());
         assertFalse(clamped.stream().allowModeBRemoteInput());
         assertEquals("720p30", clamped.stream().defaultStreamQuality());
 
         assertEquals(StreamQuality.SD_480P30, StreamQuality.parse("unknown", StreamQuality.SD_480P30));
         assertEquals(StreamQuality.SD_480P15, StreamQuality.parse("480P15", StreamQuality.HD_720P30));
+        assertEquals(StreamQuality.FHD_1080P30, StreamQuality.parse("1080p30", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.FHD_1080P30, StreamQuality.parse("1080p20", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.QHD_1440P30, StreamQuality.parse("1440p30", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.QHD_1440P30, StreamQuality.parse("1440p15", StreamQuality.SD_480P30));
+        assertEquals(StreamQuality.FHD_1080P30, StreamQuality.QHD_1440P30.stepDown());
+        assertEquals(StreamQuality.HD_720P30, StreamQuality.FHD_1080P30.stepDown());
+        assertEquals(StreamQuality.SD_480P30, StreamQuality.HD_720P30.stepDown());
+        assertEquals(StreamQuality.SD_480P15, StreamQuality.SD_480P30.stepDown());
+        assertNull(StreamQuality.SD_480P15.stepDown());
+        assertEquals(StreamQuality.QHD_1440P30, StreamQuality.FHD_1080P30.next());
+        assertEquals(StreamQuality.SD_480P15, StreamQuality.QHD_1440P30.next());
+    }
+
+    @Test
+    void manualQualitySelectionPreservesHostEpoch() {
+        HostElection election = new HostElection(StreamQuality.HD_720P30);
+        Candidate alice = new Candidate(ALICE, "Alice", 30, false);
+        assertTrue(election.enableModeB(List.of(alice), ALICE, 1_000L));
+        int epoch = election.hostEpoch();
+
+        assertTrue(election.setQuality(StreamQuality.QHD_1440P30, 2_000L));
+        assertEquals(StreamQuality.QHD_1440P30, election.snapshot().quality());
+        assertEquals(epoch, election.hostEpoch());
+        assertFalse(election.setQuality(StreamQuality.QHD_1440P30, 3_000L));
     }
 }

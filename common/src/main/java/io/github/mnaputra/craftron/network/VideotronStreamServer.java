@@ -224,6 +224,21 @@ public final class VideotronStreamServer {
                     applyRelayAndBroadcast(session, controller, "message.craftron.stream.host_left");
                 }
             }
+            case SET_QUALITY -> {
+                if (!config.stream().allowModeBStreaming() || relayServer == null || !relayServer.isRunning()) {
+                    deny(player, Component.translatable("message.craftron.stream.disabled"));
+                    return;
+                }
+                if (!config.mayControl(op)) {
+                    deny(player, Component.translatable("message.craftron.denied.control"));
+                    return;
+                }
+                io.github.mnaputra.craftron.stream.StreamQuality target =
+                        io.github.mnaputra.craftron.stream.StreamQuality.byOrdinal(payload.hostEpoch());
+                if (session.election.setQuality(target, now)) {
+                    applyRelayAndBroadcast(session, controller, "");
+                }
+            }
         }
     }
 
