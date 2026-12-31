@@ -62,7 +62,8 @@ final class VideotronSyncReceiver implements CraftronClientHooks.SyncReceiver {
                 payload.enableMediaSignage(),
                 payload.mediaHttpPort(),
                 payload.mediaPublicBaseUrl(),
-                payload.maxMediaFileMb()
+                payload.maxMediaFileMb(),
+                payload.enableCinemaPlayer()
         );
     }
 

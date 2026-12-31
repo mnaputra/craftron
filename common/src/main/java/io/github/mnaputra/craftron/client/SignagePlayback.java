@@ -129,6 +129,18 @@ final class SignagePlayback {
         }
     }
 
+    void showStatusCard(VideotronBrightness brightness, String badge, String title, String subtitle) {
+        boolean colorChanged = frameBuffer.setColorAdjust(brightness.brightness(), brightness.contrast());
+        String key = "card|" + badge + "|" + title + "|" + subtitle;
+        if (!key.equals(loadedKey) || colorChanged || frameBuffer.generation() == 0L) {
+            loadedKey = key;
+            decoded = null;
+            resolvedVideoUrl = null;
+            requestGen.incrementAndGet();
+            paintCard(CARD_WIDTH, CARD_HEIGHT, badge, title, subtitle);
+        }
+    }
+
     void reset() {
         requestGen.incrementAndGet();
         decoded = null;

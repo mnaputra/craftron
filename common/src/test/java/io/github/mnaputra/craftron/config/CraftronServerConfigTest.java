@@ -33,7 +33,7 @@ class CraftronServerConfigTest {
         for (String key : List.of("maxScreenWidth", "maxScreenHeight", "requireOpToEditUrl", "allowGuestInteraction",
                 "blockPrivateNetworks", "domainAllowlist", "domainBlocklist",
                 "enableMediaSignage", "mediaHttpPort", "mediaPublicBaseUrl",
-                "maxMediaFileMb", "maxTotalMediaMb", "requireOpToUploadMedia", "mediaAdminToken")) {
+                "maxMediaFileMb", "maxTotalMediaMb", "requireOpToUploadMedia", "mediaAdminToken", "enableCinemaPlayer")) {
             assertTrue(written.contains("\"" + key + "\""), key);
         }
         assertEquals(CraftronServerConfig.DEFAULTS, CraftronServerConfig.load(file));
@@ -115,6 +115,7 @@ class CraftronServerConfigTest {
         assertTrue(migrated.contains("\"maxScreenWidth\": 12"), migrated);
         assertTrue(migrated.contains("\"enableMediaSignage\": true"), migrated);
         assertTrue(migrated.contains("\"maxMediaFileMb\": 64"), migrated);
+        assertTrue(migrated.contains("\"enableCinemaPlayer\": true"), migrated);
 
         CraftronServerConfig clamped = load("""
                 {
@@ -124,7 +125,8 @@ class CraftronServerConfigTest {
                   "maxMediaFileMb": 9999,
                   "maxTotalMediaMb": 100,
                   "requireOpToUploadMedia": false,
-                  "mediaAdminToken": "  my-token  "
+                  "mediaAdminToken": "  my-token  ",
+                  "enableCinemaPlayer": false
                 }""");
         assertFalse(clamped.media().enableMediaSignage());
         assertEquals(1024, clamped.media().mediaHttpPort());
@@ -133,5 +135,6 @@ class CraftronServerConfigTest {
         assertEquals(512, clamped.media().maxTotalMediaMb());
         assertFalse(clamped.media().requireOpToUploadMedia());
         assertEquals("my-token", clamped.media().mediaAdminToken());
+        assertFalse(clamped.media().enableCinemaPlayer());
     }
 }

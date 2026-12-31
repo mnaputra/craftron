@@ -43,14 +43,28 @@ public record CraftronServerConfig(
             int maxMediaFileMb,
             int maxTotalMediaMb,
             boolean requireOpToUploadMedia,
-            String mediaAdminToken
+            String mediaAdminToken,
+            boolean enableCinemaPlayer
     ) {
         public static final int DEFAULT_HTTP_PORT = 25576;
         public static final int DEFAULT_MAX_FILE_MB = 64;
         public static final int DEFAULT_MAX_TOTAL_MB = 1024;
 
         public static final MediaConfig DEFAULTS = new MediaConfig(
-                true, DEFAULT_HTTP_PORT, "", DEFAULT_MAX_FILE_MB, DEFAULT_MAX_TOTAL_MB, true, "");
+                true, DEFAULT_HTTP_PORT, "", DEFAULT_MAX_FILE_MB, DEFAULT_MAX_TOTAL_MB, true, "", true);
+
+        public MediaConfig(
+                boolean enableMediaSignage,
+                int mediaHttpPort,
+                String mediaPublicBaseUrl,
+                int maxMediaFileMb,
+                int maxTotalMediaMb,
+                boolean requireOpToUploadMedia,
+                String mediaAdminToken
+        ) {
+            this(enableMediaSignage, mediaHttpPort, mediaPublicBaseUrl, maxMediaFileMb, maxTotalMediaMb,
+                    requireOpToUploadMedia, mediaAdminToken, true);
+        }
 
         public MediaConfig {
             mediaHttpPort = Math.clamp(mediaHttpPort, 1024, 65535);
@@ -130,6 +144,7 @@ public record CraftronServerConfig(
     private static final String KEY_MAX_TOTAL_MEDIA_MB = "maxTotalMediaMb";
     private static final String KEY_REQUIRE_OP_TO_UPLOAD_MEDIA = "requireOpToUploadMedia";
     private static final String KEY_MEDIA_ADMIN_TOKEN = "mediaAdminToken";
+    private static final String KEY_ENABLE_CINEMA_PLAYER = "enableCinemaPlayer";
 
     private static volatile CraftronServerConfig instance;
 
@@ -212,7 +227,8 @@ public record CraftronServerConfig(
                     json.has(KEY_MAX_MEDIA_FILE_MB) ? json.get(KEY_MAX_MEDIA_FILE_MB).getAsInt() : MediaConfig.DEFAULT_MAX_FILE_MB,
                     json.has(KEY_MAX_TOTAL_MEDIA_MB) ? json.get(KEY_MAX_TOTAL_MEDIA_MB).getAsInt() : MediaConfig.DEFAULT_MAX_TOTAL_MB,
                     booleanOr(json, KEY_REQUIRE_OP_TO_UPLOAD_MEDIA, MediaConfig.DEFAULTS.requireOpToUploadMedia()),
-                    json.has(KEY_MEDIA_ADMIN_TOKEN) ? json.get(KEY_MEDIA_ADMIN_TOKEN).getAsString() : ""
+                    json.has(KEY_MEDIA_ADMIN_TOKEN) ? json.get(KEY_MEDIA_ADMIN_TOKEN).getAsString() : "",
+                    booleanOr(json, KEY_ENABLE_CINEMA_PLAYER, MediaConfig.DEFAULTS.enableCinemaPlayer())
             );
             CraftronServerConfig loaded = new CraftronServerConfig(
                     json.has(KEY_MAX_SCREEN_WIDTH) ? json.get(KEY_MAX_SCREEN_WIDTH).getAsInt() : DEFAULTS.maxScreenWidth,
@@ -302,6 +318,7 @@ public record CraftronServerConfig(
         json.addProperty(KEY_MAX_TOTAL_MEDIA_MB, media.maxTotalMediaMb());
         json.addProperty(KEY_REQUIRE_OP_TO_UPLOAD_MEDIA, media.requireOpToUploadMedia());
         json.addProperty(KEY_MEDIA_ADMIN_TOKEN, media.mediaAdminToken());
+        json.addProperty(KEY_ENABLE_CINEMA_PLAYER, media.enableCinemaPlayer());
         return GSON.toJson(json);
     }
 

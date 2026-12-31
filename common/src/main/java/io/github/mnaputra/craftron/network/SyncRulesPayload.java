@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Server-to-client on joining: the addresses screens may open here, Mode B stream flags, and media signage config.
+ * Server-to-client on joining: the addresses screens may open here, Mode B stream flags, media signage & cinema config.
  */
 public record SyncRulesPayload(
         NavigationRules rules,
@@ -20,7 +20,8 @@ public record SyncRulesPayload(
         boolean enableMediaSignage,
         int mediaHttpPort,
         String mediaPublicBaseUrl,
-        int maxMediaFileMb
+        int maxMediaFileMb,
+        boolean enableCinemaPlayer
 ) implements CustomPacketPayload {
     public SyncRulesPayload(NavigationRules rules) {
         this(rules, false, true);
@@ -34,7 +35,29 @@ public record SyncRulesPayload(
                 CraftronServerConfig.MediaConfig.DEFAULTS.enableMediaSignage(),
                 CraftronServerConfig.MediaConfig.DEFAULT_HTTP_PORT,
                 CraftronServerConfig.MediaConfig.DEFAULTS.mediaPublicBaseUrl(),
-                CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB
+                CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB,
+                CraftronServerConfig.MediaConfig.DEFAULTS.enableCinemaPlayer()
+        );
+    }
+
+    public SyncRulesPayload(
+            NavigationRules rules,
+            boolean allowModeBStreaming,
+            boolean allowModeBRemoteInput,
+            boolean enableMediaSignage,
+            int mediaHttpPort,
+            String mediaPublicBaseUrl,
+            int maxMediaFileMb
+    ) {
+        this(
+                rules,
+                allowModeBStreaming,
+                allowModeBRemoteInput,
+                enableMediaSignage,
+                mediaHttpPort,
+                mediaPublicBaseUrl,
+                maxMediaFileMb,
+                CraftronServerConfig.MediaConfig.DEFAULTS.enableCinemaPlayer()
         );
     }
 
@@ -56,6 +79,7 @@ public record SyncRulesPayload(
                 buf.writeVarInt(payload.mediaHttpPort());
                 buf.writeUtf(payload.mediaPublicBaseUrl() == null ? "" : payload.mediaPublicBaseUrl(), MAX_BASE_URL_LENGTH);
                 buf.writeVarInt(payload.maxMediaFileMb());
+                buf.writeBoolean(payload.enableCinemaPlayer());
             },
             buf -> new SyncRulesPayload(
                     new NavigationRules(buf.readBoolean(), readDomains(buf), readDomains(buf)),
@@ -64,7 +88,8 @@ public record SyncRulesPayload(
                     buf.readBoolean(),
                     buf.readVarInt(),
                     buf.readUtf(MAX_BASE_URL_LENGTH),
-                    buf.readVarInt()
+                    buf.readVarInt(),
+                    buf.readBoolean()
             )
     );
 

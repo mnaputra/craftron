@@ -44,7 +44,8 @@ public final class VideotronServer {
                 cfg.media().enableMediaSignage(),
                 cfg.media().mediaHttpPort(),
                 cfg.media().mediaPublicBaseUrl(),
-                cfg.media().maxMediaFileMb()
+                cfg.media().maxMediaFileMb(),
+                cfg.media().enableCinemaPlayer()
         ));
     }
 

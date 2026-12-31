@@ -84,6 +84,8 @@ class NavigationRulesTest {
         NavigationRules strict = new NavigationRules(true, List.of("youtube.com"), List.of());
         assertEquals(Verdict.ALLOWED, strict.check("craftron://media/gta6"));
         assertEquals(Verdict.ALLOWED, strict.check("craftron://slideshow/a,b?sec=5"));
+        assertEquals(Verdict.ALLOWED, strict.check("craftron://cinema/main"));
+        assertEquals(Verdict.ALLOWED, strict.check("craftron://cinema/hall1?src=/media/melaedit-vp9"));
     }
 
     @Test

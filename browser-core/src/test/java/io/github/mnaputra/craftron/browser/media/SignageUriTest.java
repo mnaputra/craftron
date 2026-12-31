@@ -59,6 +59,31 @@ class SignageUriTest {
     }
 
     @Test
+    void parsesCinemaUrisWithAndWithoutSource() {
+        SignageUri bare = SignageUri.parse("craftron://cinema").orElseThrow();
+        assertEquals(SignageUri.Kind.CINEMA, bare.kind());
+        assertEquals("main", bare.primaryId());
+        assertEquals("", bare.sourceUrl());
+        assertEquals("craftron://cinema/main", bare.canonicalUri());
+
+        SignageUri named = SignageUri.parse("CRAFTRON://CINEMA/Hall_01/").orElseThrow();
+        assertEquals("hall_01", named.primaryId());
+        assertEquals("craftron://cinema/hall_01", named.canonicalUri());
+
+        SignageUri withYt = SignageUri.parse("craftron://cinema/hall1?src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ").orElseThrow();
+        assertEquals(SignageUri.Kind.CINEMA, withYt.kind());
+        assertEquals("hall1", withYt.primaryId());
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", withYt.sourceUrl());
+
+        SignageUri withMedia = SignageUri.parse("craftron://cinema/hall1?src=/media/melaedit-vp9").orElseThrow();
+        assertEquals("/media/melaedit-vp9", withMedia.sourceUrl());
+
+        assertFalse(SignageUri.isSignageUri("craftron://cinema/hall1?src=javascript:alert(1)"));
+        assertFalse(SignageUri.isSignageUri("craftron://cinema/hall1?src=file:///etc/passwd"));
+        assertFalse(SignageUri.isSignageUri("craftron://cinema/hall1?src=/media/../secret"));
+    }
+
+    @Test
     void rejectsSlideshowExceedingMaxSlides() {
         StringBuilder sb = new StringBuilder("craftron://slideshow/");
         for (int i = 0; i < SignageUri.MAX_SLIDES + 1; i++) {

@@ -28,7 +28,11 @@ class UrlSanitizerTest {
     void preservesValidSignageUrisAndRejectsInvalidOnes() {
         assertEquals("craftron://media/gta6", UrlSanitizer.sanitize("  CRAFTRON://MEDIA/GTA6  "));
         assertEquals("craftron://slideshow/a,b?sec=5", UrlSanitizer.sanitize("craftron://slideshow/a,b?sec=5"));
+        assertEquals("craftron://cinema/main", UrlSanitizer.sanitize("CRAFTRON://CINEMA"));
+        assertEquals("craftron://cinema/hall1?src=%2Fmedia%2Fmelaedit-vp9",
+                UrlSanitizer.sanitize("craftron://cinema/hall1?src=/media/melaedit-vp9"));
         assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize("craftron://media/../bad"));
+        assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize("craftron://cinema/hall1?src=javascript:alert(1)"));
     }
 
     @Test

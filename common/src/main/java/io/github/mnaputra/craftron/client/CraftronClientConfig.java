@@ -31,10 +31,13 @@ public record CraftronClientConfig(
         int maxRenderFpsHighRes,
         int unfocusedRenderFps,
         int resourceLogSeconds,
-        int mediaCacheMaxMb
+        int mediaCacheMaxMb,
+        double cinemaDriftSeekThresholdSec
 ) {
     public static final int DEFAULT_MEDIA_CACHE_MAX_MB = 512;
-    public static final CraftronClientConfig DEFAULTS = new CraftronClientConfig(24, 8, 30, 24, 15, 0, DEFAULT_MEDIA_CACHE_MAX_MB);
+    public static final double DEFAULT_CINEMA_DRIFT_SEEK_THRESHOLD_SEC = 1.5;
+    public static final CraftronClientConfig DEFAULTS = new CraftronClientConfig(
+            24, 8, 30, 24, 15, 0, DEFAULT_MEDIA_CACHE_MAX_MB, DEFAULT_CINEMA_DRIFT_SEEK_THRESHOLD_SEC);
 
     private static final int HIGH_RES_PIXELS = 1280 * 720;
     private static final int ULTRA_HIGH_RES_PIXELS = 1920 * 1080;
@@ -47,6 +50,7 @@ public record CraftronClientConfig(
     private static final String KEY_UNFOCUSED_RENDER_FPS = "unfocusedRenderFps";
     private static final String KEY_RESOURCE_LOG_SECONDS = "resourceLogSeconds";
     private static final String KEY_MEDIA_CACHE_MAX_MB = "mediaCacheMaxMb";
+    private static final String KEY_CINEMA_DRIFT_SEEK_THRESHOLD_SEC = "cinemaDriftSeekThresholdSec";
 
     public CraftronClientConfig(
             int audioRadius,
@@ -57,7 +61,20 @@ public record CraftronClientConfig(
             int resourceLogSeconds
     ) {
         this(audioRadius, maxActiveBrowsers, maxRenderFps, maxRenderFpsHighRes, unfocusedRenderFps,
-                resourceLogSeconds, DEFAULT_MEDIA_CACHE_MAX_MB);
+                resourceLogSeconds, DEFAULT_MEDIA_CACHE_MAX_MB, DEFAULT_CINEMA_DRIFT_SEEK_THRESHOLD_SEC);
+    }
+
+    public CraftronClientConfig(
+            int audioRadius,
+            int maxActiveBrowsers,
+            int maxRenderFps,
+            int maxRenderFpsHighRes,
+            int unfocusedRenderFps,
+            int resourceLogSeconds,
+            int mediaCacheMaxMb
+    ) {
+        this(audioRadius, maxActiveBrowsers, maxRenderFps, maxRenderFpsHighRes, unfocusedRenderFps,
+                resourceLogSeconds, mediaCacheMaxMb, DEFAULT_CINEMA_DRIFT_SEEK_THRESHOLD_SEC);
     }
 
     public CraftronClientConfig {
@@ -68,6 +85,9 @@ public record CraftronClientConfig(
         unfocusedRenderFps = Math.clamp(unfocusedRenderFps, BrowserConfig.MIN_FPS, BrowserConfig.DEFAULT_FPS);
         resourceLogSeconds = resourceLogSeconds <= 0 ? 0 : Math.clamp(resourceLogSeconds, 10, 3600);
         mediaCacheMaxMb = Math.clamp(mediaCacheMaxMb, 64, 8192);
+        cinemaDriftSeekThresholdSec = Double.isFinite(cinemaDriftSeekThresholdSec)
+                ? Math.clamp(cinemaDriftSeekThresholdSec, 0.5, 10.0)
+                : DEFAULT_CINEMA_DRIFT_SEEK_THRESHOLD_SEC;
     }
 
     /**
@@ -103,7 +123,8 @@ public record CraftronClientConfig(
                     intOr(json, KEY_MAX_RENDER_FPS_HIGH_RES, DEFAULTS.maxRenderFpsHighRes),
                     intOr(json, KEY_UNFOCUSED_RENDER_FPS, DEFAULTS.unfocusedRenderFps),
                     intOr(json, KEY_RESOURCE_LOG_SECONDS, DEFAULTS.resourceLogSeconds),
-                    intOr(json, KEY_MEDIA_CACHE_MAX_MB, DEFAULTS.mediaCacheMaxMb)
+                    intOr(json, KEY_MEDIA_CACHE_MAX_MB, DEFAULTS.mediaCacheMaxMb),
+                    doubleOr(json, KEY_CINEMA_DRIFT_SEEK_THRESHOLD_SEC, DEFAULTS.cinemaDriftSeekThresholdSec)
             );
             addMissingSettings(file, json);
             return config;
@@ -139,6 +160,10 @@ public record CraftronClientConfig(
         return json.has(key) ? json.get(key).getAsInt() : fallback;
     }
 
+    private static double doubleOr(JsonObject json, String key, double fallback) {
+        return json.has(key) ? json.get(key).getAsDouble() : fallback;
+    }
+
     private JsonObject toJson() {
         JsonObject json = new JsonObject();
         json.addProperty(KEY_AUDIO_RADIUS, audioRadius);
@@ -148,6 +173,7 @@ public record CraftronClientConfig(
         json.addProperty(KEY_UNFOCUSED_RENDER_FPS, unfocusedRenderFps);
         json.addProperty(KEY_RESOURCE_LOG_SECONDS, resourceLogSeconds);
         json.addProperty(KEY_MEDIA_CACHE_MAX_MB, mediaCacheMaxMb);
+        json.addProperty(KEY_CINEMA_DRIFT_SEEK_THRESHOLD_SEC, cinemaDriftSeekThresholdSec);
         return json;
     }
 }

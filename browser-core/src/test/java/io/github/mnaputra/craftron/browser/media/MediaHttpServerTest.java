@@ -159,12 +159,21 @@ class MediaHttpServerTest {
             assertTrue(player.body().contains("/media/clock"));
             assertTrue(player.body().contains("UNSUPPORTED CODEC"));
 
+            var cinema = client.send(HttpRequest.newBuilder(URI.create(base + "/player/cinema.html")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, cinema.statusCode());
+            assertTrue(cinema.headers().firstValue("Content-Type").orElse("").contains("text/html"));
+            assertTrue(cinema.body().contains("CINEMA"));
+            assertTrue(cinema.body().contains("hls.js"));
+
             var unknown = client.send(HttpRequest.newBuilder(URI.create(base + "/player/unknown.html")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(404, unknown.statusCode());
 
             assertEquals("http://127.0.0.1:25576/player/signage-video.html?id=melaedit",
                     MediaHttpServer.signageVideoPlayerUrl("http://127.0.0.1:25576/", "melaedit"));
+            assertEquals("http://127.0.0.1:25576/player/cinema.html?room=main&driftSeek=1.50&src=%2Fmedia%2Fmelaedit-vp9",
+                    MediaHttpServer.cinemaPlayerUrl("http://127.0.0.1:25576/", "main", "/media/melaedit-vp9", 1.5));
         }
     }
 }
