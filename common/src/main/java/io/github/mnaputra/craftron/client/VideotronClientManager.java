@@ -18,8 +18,10 @@ import io.github.mnaputra.craftron.browser.BrowserSurface;
 import io.github.mnaputra.craftron.browser.PrivateNetworks;
 import io.github.mnaputra.craftron.browser.TestPatternRenderer;
 import io.github.mnaputra.craftron.browser.jcef.JcefBrowserEngine;
+import io.github.mnaputra.craftron.browser.media.SignageUri;
 import io.github.mnaputra.craftron.browser.stream.HostStreamHandle;
 import io.github.mnaputra.craftron.browser.stream.RemoteInputSink;
+import io.github.mnaputra.craftron.config.CraftronServerConfig;
 import io.github.mnaputra.craftron.config.NavigationRules;
 import io.github.mnaputra.craftron.network.HostRelayInputPayload;
 import io.github.mnaputra.craftron.network.NavigatePayload;
@@ -71,6 +73,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -104,6 +107,10 @@ public final class VideotronClientManager {
     private volatile NavigationRules navigationRules = NavigationRules.DEFAULTS;
     private volatile boolean allowModeBStreaming = false;
     private volatile boolean allowModeBRemoteInput = true;
+    private volatile boolean enableMediaSignage = CraftronServerConfig.MediaConfig.DEFAULTS.enableMediaSignage();
+    private volatile int mediaHttpPort = CraftronServerConfig.MediaConfig.DEFAULT_HTTP_PORT;
+    private volatile String mediaPublicBaseUrl = CraftronServerConfig.MediaConfig.DEFAULTS.mediaPublicBaseUrl();
+    private volatile int maxMediaFileMb = CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB;
     private volatile long lastActorHintMs = 0L;
 
     private VideotronClientManager() {
@@ -133,6 +140,27 @@ public final class VideotronClientManager {
 
     public boolean allowModeBRemoteInput() {
         return allowModeBRemoteInput;
+    }
+
+    public void setMediaCapabilities(boolean enable, int port, String publicBaseUrl, int maxFileMb) {
+        this.enableMediaSignage = enable;
+        this.mediaHttpPort = Math.clamp(port, 1024, 65535);
+        this.mediaPublicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
+        this.maxMediaFileMb = Math.clamp(maxFileMb, 1, 512);
+    }
+
+    public void resetMediaCapabilities() {
+        setMediaCapabilities(
+                CraftronServerConfig.MediaConfig.DEFAULTS.enableMediaSignage(),
+                CraftronServerConfig.MediaConfig.DEFAULT_HTTP_PORT,
+                CraftronServerConfig.MediaConfig.DEFAULTS.mediaPublicBaseUrl(),
+                CraftronServerConfig.MediaConfig.DEFAULT_MAX_FILE_MB
+        );
+    }
+
+    public String resolveMediaBaseUrl() {
+        String host = resolveRelayHost("", false);
+        return ClientMediaManager.resolveMediaBaseUrl(mediaPublicBaseUrl, host, mediaHttpPort);
     }
 
     public SyncStreamSessionPayload streamSession(BlockPos controllerPos) {
@@ -370,14 +398,17 @@ public final class VideotronClientManager {
     }
 
     public Identifier prepareDisplayTexture(LedPanelBlockEntity controller) {
-        ensureEngineStarted();
+        String url = controller.getUrl();
+        if (!SignageUri.isSignageUri(url)) {
+            ensureEngineStarted();
+        }
         BlockPos pos = controller.getBlockPos();
         DisplaySession session = sessions.computeIfAbsent(pos.immutable(), DisplaySession::new);
         boolean gamePaused = isGamePaused();
         session.syncAndUpload(
                 engine,
                 gamePaused,
-                controller.getUrl(),
+                url,
                 controller.getResolution(),
                 controller.getBrightness(),
                 controller.isPowered(),
@@ -427,31 +458,38 @@ public final class VideotronClientManager {
             if (cameraReady) {
                 ScreenPlacement placement = panel.placement();
                 double distance = placement.distanceTo(eye.x, eye.y, eye.z);
-                views.add(new ScreenView(session, panel, placement, distance));
-                candidates.add(new BrowserBudget.Candidate<>(pos, distance, panel.isPowered(), session.surface != null));
+                boolean isSignage = SignageUri.isSignageUri(panel.getUrl());
+                views.add(new ScreenView(session, panel, placement, distance, isSignage));
+                if (!isSignage) {
+                    candidates.add(new BrowserBudget.Candidate<>(pos, distance, panel.isPowered(), session.surface != null));
+                }
             }
         }
 
         Set<BlockPos> live = BrowserBudget.selectLive(candidates, config().maxActiveBrowsers());
         // Release instances before granting new ones so the budget is never exceeded
         for (ScreenView view : views) {
-            view.session.setLive(live.contains(view.session.pos));
+            view.session.setLive(!view.isSignage && live.contains(view.session.pos));
         }
         for (ScreenView view : views) {
-            view.session.updateActivity(view, camera, config(), gamePaused);
+            if (!view.isSignage) {
+                view.session.updateActivity(view, camera, config(), gamePaused);
+            }
         }
     }
 
     private String describeScreens(long elapsedMs) {
         int live = 0;
+        int signage = 0;
         int uploads = 0;
         for (DisplaySession session : sessions.values()) {
             live += session.surface == null ? 0 : 1;
+            signage += session.showingSignage ? 1 : 0;
             uploads += session.uploads;
             session.uploads = 0;
         }
-        return String.format(Locale.ROOT, "screens %d, live %d, %.1f screen frames/s | game %d FPS",
-                sessions.size(), live, uploads * 1000.0 / elapsedMs, Minecraft.getInstance().getFps());
+        return String.format(Locale.ROOT, "screens %d, live %d, signage %d, %.1f screen frames/s | game %d FPS",
+                sessions.size(), live, signage, uploads * 1000.0 / elapsedMs, Minecraft.getInstance().getFps());
     }
 
     private CraftronClientConfig config() {
@@ -466,7 +504,8 @@ public final class VideotronClientManager {
             DisplaySession session,
             LedPanelBlockEntity panel,
             ScreenPlacement placement,
-            double distance
+            double distance,
+            boolean isSignage
     ) {}
 
     public void clearAllDisplays() {
@@ -512,6 +551,7 @@ public final class VideotronClientManager {
 
         private BrowserSurface surface;
         private HostStreamHandle hostStream;
+        private SignagePlayback signagePlayback;
         private SurfaceRole activeRole = SurfaceRole.MODE_A;
         private int activeEpoch = -1;
         private int localFallbackEpoch = -1;
@@ -529,6 +569,7 @@ public final class VideotronClientManager {
         private VideotronBrightness appliedBrightness = VideotronBrightness.VIVID;
         private boolean live = false;
         private boolean showingLiveFrame = false;
+        private boolean showingSignage = false;
         private int appliedReloadNonce = -1;
         private long lastUploadedGen = -1L;
         private long lastUploadTimeMs = 0L;
@@ -698,8 +739,54 @@ public final class VideotronClientManager {
                 int reloadNonce
         ) {
             long now = System.currentTimeMillis();
-            BrowserStatus status = engine.status();
             VideotronClientManager manager = VideotronClientManager.getInstance();
+            Optional<SignageUri> signageOpt = SignageUri.parse(sharedUrl);
+            if (signageOpt.isPresent()) {
+                if (surface != null) {
+                    closeSurface();
+                }
+                if (powered) {
+                    if (signagePlayback == null) {
+                        signagePlayback = new SignagePlayback();
+                    }
+                    signagePlayback.update(
+                            signageOpt.get(),
+                            resolution,
+                            brightness,
+                            reloadNonce,
+                            manager.enableMediaSignage,
+                            manager.resolveMediaBaseUrl(),
+                            manager.maxMediaFileMb * 1024L * 1024L
+                    );
+                    BrowserFrameBuffer signageBuffer = signagePlayback.frameBuffer();
+                    long gen = signageBuffer.generation();
+                    boolean sourceChanged = (textureResources == null) || !showingSignage;
+                    if (sourceChanged || (gen != lastUploadedGen && now - lastUploadTimeMs >= 16L)) {
+                        long uploadedGen = signageBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
+                        boolean uploaded = uploadedGen != BrowserFrameBuffer.NOT_UPLOADED
+                                && (sourceChanged || uploadedGen != lastUploadedGen);
+                        if (uploaded) {
+                            lastUploadedGen = uploadedGen;
+                            lastUploadTimeMs = now;
+                            uploads++;
+                            showingSignage = true;
+                            showingLiveFrame = false;
+                        }
+                    }
+                    return;
+                }
+                if (signagePlayback != null) {
+                    signagePlayback.reset();
+                }
+                showingSignage = false;
+            } else if (signagePlayback != null) {
+                signagePlayback.reset();
+                signagePlayback = null;
+                showingSignage = false;
+                lastUploadedGen = -1L;
+            }
+
+            BrowserStatus status = engine.status();
             SyncStreamSessionPayload stream = manager.streamSession(pos);
             SurfaceRole wantedRole = desiredRole(stream);
             int wantedEpoch = stream != null ? stream.hostEpoch() : -1;
@@ -749,7 +836,7 @@ public final class VideotronClientManager {
             }
 
             long gen = sourceBuffer.generation();
-            boolean sourceChanged = (textureResources == null) || hasLiveFrame != showingLiveFrame;
+            boolean sourceChanged = (textureResources == null) || hasLiveFrame != showingLiveFrame || showingSignage;
             boolean uploadDue = now - lastUploadTimeMs >= activity.uploadIntervalMs();
             if (sourceChanged || (gen != lastUploadedGen && uploadDue)) {
                 long uploadedGen = sourceBuffer.uploadRgba(sourceChanged, this::uploadDirectToGpu);
@@ -760,6 +847,7 @@ public final class VideotronClientManager {
                     lastUploadTimeMs = now;
                     uploads++;
                     showingLiveFrame = hasLiveFrame;
+                    showingSignage = false;
                 }
             }
         }
@@ -1001,6 +1089,11 @@ public final class VideotronClientManager {
 
         @Override
         public void close() {
+            if (signagePlayback != null) {
+                signagePlayback.reset();
+                signagePlayback = null;
+            }
+            showingSignage = false;
             closeSurface();
             releaseGpuResources();
         }

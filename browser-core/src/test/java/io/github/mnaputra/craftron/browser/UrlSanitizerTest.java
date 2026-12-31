@@ -25,6 +25,13 @@ class UrlSanitizerTest {
     }
 
     @Test
+    void preservesValidSignageUrisAndRejectsInvalidOnes() {
+        assertEquals("craftron://media/gta6", UrlSanitizer.sanitize("  CRAFTRON://MEDIA/GTA6  "));
+        assertEquals("craftron://slideshow/a,b?sec=5", UrlSanitizer.sanitize("craftron://slideshow/a,b?sec=5"));
+        assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize("craftron://media/../bad"));
+    }
+
+    @Test
     void rejectsUnsafeSchemes() {
         assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize("file:///C:/Windows/System32"));
         assertEquals(UrlSanitizer.DEFAULT_URL, UrlSanitizer.sanitize("javascript:alert(1)"));

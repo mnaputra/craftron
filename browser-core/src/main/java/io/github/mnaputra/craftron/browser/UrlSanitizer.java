@@ -1,5 +1,7 @@
 package io.github.mnaputra.craftron.browser;
 
+import io.github.mnaputra.craftron.browser.media.SignageUri;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HexFormat;
@@ -43,6 +45,9 @@ public final class UrlSanitizer {
         String lower = trimmed.toLowerCase(Locale.ROOT);
         if (lower.equals("about:blank")) {
             return "about:blank";
+        }
+        if (lower.startsWith("craftron://")) {
+            return SignageUri.parse(trimmed).map(SignageUri::canonicalUri).orElse(DEFAULT_URL);
         }
 
         // Reject unsafe schemes explicitly

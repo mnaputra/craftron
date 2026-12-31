@@ -49,9 +49,18 @@ class PageAddressesTest {
             "https://example.com/codes?code=5",
             "https://example.com/?fonts=a|b",
             "https://my_site.example.com/",
+            "craftron://media/gta6",
+            "craftron://slideshow/gta6,promo?sec=5",
     })
     void ordinaryPagesAreShared(String address) {
         assertTrue(PageAddresses.isShareable(address));
+    }
+
+    @Test
+    void signageCanonicalEquality() {
+        assertTrue(PageAddresses.samePage("CRAFTRON://MEDIA/GTA6", "craftron://media/gta6"));
+        assertTrue(PageAddresses.samePage("craftron://slideshow/a,b", "craftron://slideshow/a,b?sec=8"));
+        assertFalse(PageAddresses.samePage("craftron://media/a", "craftron://media/b"));
     }
 
     @ParameterizedTest

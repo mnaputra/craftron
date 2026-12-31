@@ -50,8 +50,10 @@ public final class CraftronClient {
     }
 
     public static void onWorldUnload() {
-        VideotronClientManager.getInstance().clearAllDisplays();
-        VideotronClientManager.getInstance().setNavigationRules(NavigationRules.DEFAULTS);
+        VideotronClientManager manager = VideotronClientManager.getInstance();
+        manager.clearAllDisplays();
+        manager.setNavigationRules(NavigationRules.DEFAULTS);
+        manager.resetMediaCapabilities();
     }
 
     public static void onClientStopping() {

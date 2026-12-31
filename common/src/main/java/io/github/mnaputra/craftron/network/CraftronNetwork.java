@@ -16,7 +16,7 @@ import java.util.function.Consumer;
  */
 public final class CraftronNetwork {
     /** Must change whenever a payload does, so that mismatched clients and servers do not connect. */
-    public static final String PROTOCOL_VERSION = "5";
+    public static final String PROTOCOL_VERSION = "6";
 
     public record Serverbound<T extends CustomPacketPayload>(
             Type<T> type, StreamCodec<FriendlyByteBuf, T> codec, BiConsumer<T, ServerPlayer> handler) {}

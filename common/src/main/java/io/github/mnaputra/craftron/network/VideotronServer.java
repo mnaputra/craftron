@@ -40,7 +40,11 @@ public final class VideotronServer {
         CraftronServices.PLATFORM.sendToPlayer(player, new SyncRulesPayload(
                 cfg.navigation(),
                 cfg.stream().allowModeBStreaming(),
-                cfg.stream().allowModeBRemoteInput()
+                cfg.stream().allowModeBRemoteInput(),
+                cfg.media().enableMediaSignage(),
+                cfg.media().mediaHttpPort(),
+                cfg.media().mediaPublicBaseUrl(),
+                cfg.media().maxMediaFileMb()
         ));
     }
 

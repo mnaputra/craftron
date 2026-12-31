@@ -80,6 +80,13 @@ class NavigationRulesTest {
     }
 
     @Test
+    void signageUrisAreAllowedEvenWithStrictRules() {
+        NavigationRules strict = new NavigationRules(true, List.of("youtube.com"), List.of());
+        assertEquals(Verdict.ALLOWED, strict.check("craftron://media/gta6"));
+        assertEquals(Verdict.ALLOWED, strict.check("craftron://slideshow/a,b?sec=5"));
+    }
+
+    @Test
     void entriesAreNormalized() {
         assertEquals(List.of("example.org", "b.example", "xn--mnchen-3ya.example"),
                 allowing("*.Example.org", "https://b.example:8080/path", " example.org. ", "", "münchen.example")

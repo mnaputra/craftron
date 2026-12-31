@@ -58,6 +58,12 @@ final class VideotronSyncReceiver implements CraftronClientHooks.SyncReceiver {
         VideotronClientManager manager = VideotronClientManager.getInstance();
         manager.setNavigationRules(payload.rules());
         manager.setStreamCapabilities(payload.allowModeBStreaming(), payload.allowModeBRemoteInput());
+        manager.setMediaCapabilities(
+                payload.enableMediaSignage(),
+                payload.mediaHttpPort(),
+                payload.mediaPublicBaseUrl(),
+                payload.maxMediaFileMb()
+        );
     }
 
     @Override
